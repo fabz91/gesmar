@@ -135,9 +135,9 @@ try {
       Move-Item -Force $tmp $fichier
       return $n
     }
-    $toutesCols = Lire $cs "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS"
-    $ca = @{}; $tab = @{}
-    foreach ($r in $toutesCols.Rows) { $ca[([string]$r.TABLE_NAME + '.' + [string]$r.COLUMN_NAME).ToUpper()] = 1; $tab[([string]$r.TABLE_NAME).ToUpper()] = 1 }
+    $toutesCols = Lire $cs "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS"
+    $ca = @{}; $tab = @{}; $typ = @{}
+    foreach ($r in $toutesCols.Rows) { $kc = ([string]$r.TABLE_NAME + '.' + [string]$r.COLUMN_NAME).ToUpper(); $ca[$kc] = 1; $typ[$kc] = ([string]$r.DATA_TYPE).ToLower(); $tab[([string]$r.TABLE_NAME).ToUpper()] = 1 }
     # (ne pas appeler cette fonction « AC » : AC est un alias de Add-Content dans PowerShell)
     function ColOk($t, $n) { return $ca.ContainsKey(($t + '.' + $n).ToUpper()) }
     function PC($t, $noms) { foreach ($n in $noms) { if (ColOk $t $n) { return $n } }; return $null }
@@ -219,6 +219,56 @@ try {
     $cdc = PC 'ARTICLE' @('DATCRE', 'DATE_CRE', 'DAT_CRE', 'DATE_CREATION', 'DATCREA', 'DATCREAT', 'DT_CREATION', 'DATE_CREAT')
     $sel += $(if ($cdc) { "a.[$cdc] AS [DATE_CREATION]" } else { 'NULL AS [DATE_CREATION]' })
     if (ColOk 'REFERFOU' 'ID_ART') { $sel += '(SELECT COUNT(*) FROM REFERFOU f5 WHERE f5.ID_ART = a.ID_ART) AS [NB_FOURNISSEURS]' } else { $sel += 'NULL AS [NB_FOURNISSEURS]' }
+    # 30/11 (onglet Videor de GESTAT) : promotion en cours ou a venir de chaque article (operations de 2 semaines, du lundi au dimanche)
+    #   tables PROMO_MAG / PROMOTION : colonnes detectees (ID_ART, date de debut, date de fin, prix, libelle), seules ou reliees par un ID commun
+    $promoLog = ''
+    try {
+      function ColsDe($t) { return @($ca.Keys | Where-Object { $_.StartsWith($t + '.') } | ForEach-Object { $_.Substring($t.Length + 1) } | Sort-Object) }
+      function ColDate($t, $mot) { foreach ($c in (ColsDe $t)) { if ($c -match $mot -and $c -match 'DAT|DT|JOUR' -and $c -notmatch '^A[A-Z]*DAT|CRE|MAJ|MODIF|SAISIE') { return $c } }; return $null }
+      function ColPrix($t) { $cs2 = ColsDe $t; foreach ($c in $cs2) { if ($c -match '^(PV|PX|PRIX)' -and $c -match 'PROMO|PRO') { return $c } }; foreach ($c in $cs2) { if ($c -match '^(PV|PX|PRIX)' -and $c -match 'TTC') { return $c } }; foreach ($c in $cs2) { if ($c -match '^(PV|PX|PRIX)') { return $c } }; return $null }
+      function ColLib($t) { foreach ($c in (ColsDe $t)) { if ($c -match '^(LIB|DESIGN|NOM|DESCRIP)') { return $c } }; return $null }
+      function DateSql($t, $c, $jours) {
+        $ty = $typ[($t + '.' + $c).ToUpper()]; $d = (Get-Date).AddDays($jours)
+        if ($ty -match 'date|time') { return "CAST('" + $d.ToString('yyyy-MM-dd') + "' AS date)" }
+        if ($ty -match 'int|numeric|decimal') { return $d.ToString('yyyyMMdd') }
+        return "'" + $d.ToString('yyyyMMdd') + "'"
+      }
+      $pT = @('PROMO_MAG', 'PROMOTION') | Where-Object { $tab.ContainsKey($_) }
+      $promoLog = 'Promotions : colonnes ' + (($pT | ForEach-Object { $_ + ' = ' + ((ColsDe $_) -join ',') }) -join ' | ')
+      $pApply = $null
+      # 1) une table avec l'article ET les dates
+      foreach ($t in $pT) {
+        $dd = ColDate $t 'DEB'; $df = ColDate $t 'FIN'
+        if ((ColOk $t 'ID_ART') -and $dd -and $df) {
+          $px = ColPrix $t; $lb = ColLib $t
+          $pApply = " OUTER APPLY (SELECT TOP 1 p.[$dd] AS PD, p.[$df] AS PF, " + $(if ($px) { "p.[$px]" } else { 'NULL' }) + ' AS PP, ' + $(if ($lb) { "p.[$lb]" } else { 'NULL' }) + " AS PL FROM [$t] p WHERE p.ID_ART = a.ID_ART AND p.[$df] >= " + (DateSql $t $df -1) + " ORDER BY CASE WHEN p.[$dd] <= " + (DateSql $t $dd 0) + " THEN 0 ELSE 1 END, p.[$dd]) pr"
+          $promoLog += " -> retenu : $t ($dd / $df / prix $px)"; break
+        }
+      }
+      # 2) l'article dans une table, les dates dans l'autre, reliees par un ID commun
+      if (-not $pApply -and $pT.Count -eq 2) {
+        foreach ($ta in $pT) {
+          $tb2 = @($pT | Where-Object { $_ -ne $ta })[0]
+          $dd = ColDate $tb2 'DEB'; $df = ColDate $tb2 'FIN'
+          if (-not ((ColOk $ta 'ID_ART') -and $dd -and $df)) { continue }
+          $com = @((ColsDe $ta) | Where-Object { $_ -like 'ID_*' -and $_ -notin @('ID_ART', 'ID_TIERS', 'ID_TIERS_MAG', 'ID_REFFOUR', 'ID_NOMEN') -and (ColOk $tb2 $_) })
+          $k = @($com | Where-Object { $_ -match 'PROMO|OPE' }) + $com | Select-Object -First 1
+          if (-not $k) { continue }
+          $px = ColPrix $ta; $pxa = 'x'; if (-not $px) { $px = ColPrix $tb2; $pxa = 'p' }
+          $lb = ColLib $tb2; $lba = 'p'; if (-not $lb) { $lb = ColLib $ta; $lba = 'x' }
+          $pApply = " OUTER APPLY (SELECT TOP 1 p.[$dd] AS PD, p.[$df] AS PF, " + $(if ($px) { "$pxa.[$px]" } else { 'NULL' }) + ' AS PP, ' + $(if ($lb) { "$lba.[$lb]" } else { 'NULL' }) + " AS PL FROM [$ta] x JOIN [$tb2] p ON p.[$k] = x.[$k] WHERE x.ID_ART = a.ID_ART AND p.[$df] >= " + (DateSql $tb2 $df -1) + " ORDER BY CASE WHEN p.[$dd] <= " + (DateSql $tb2 $dd 0) + " THEN 0 ELSE 1 END, p.[$dd]) pr"
+          $promoLog += " -> retenu : $ta + $tb2 par $k ($dd / $df / prix $px)"; break
+        }
+      }
+      if ($pApply) {
+        # essai de la requete seule avant de l'ajouter au fichier complet
+        $tst = Lire $cs ("SELECT COUNT(*) AS N FROM ARTICLE a" + $pApply + " WHERE pr.PF IS NOT NULL")
+        $promoLog += ', ' + [string]$tst.Rows[0].N + ' articles avec une promo en cours ou a venir'
+        $from += $pApply
+        $sel += 'pr.PD AS [PROMO_DEBUT]', 'pr.PF AS [PROMO_FIN]', 'pr.PP AS [PROMO_PV]', 'pr.PL AS [PROMO_LIBELLE]'
+      } else { $promoLog += ' -> aucune table de promotion avec article et dates' ; $sel += 'NULL AS [PROMO_DEBUT]', 'NULL AS [PROMO_FIN]', 'NULL AS [PROMO_PV]', 'NULL AS [PROMO_LIBELLE]' }
+    } catch { $promoLog += ' -> ERREUR ' + $_.Exception.Message; $sel += 'NULL AS [PROMO_DEBUT]', 'NULL AS [PROMO_FIN]', 'NULL AS [PROMO_PV]', 'NULL AS [PROMO_LIBELLE]' }
+    Log $promoLog
     $ordA = if (ColOk 'ARTICLE' 'COD_ART') { ' ORDER BY a.COD_ART' } else { '' }
     $nomComplet = "ARTICLES-$magU-complet.csv"
     try {
@@ -263,7 +313,7 @@ try {
       $lg = [IO.File]::ReadAllLines($fc, [Text.Encoding]::UTF8)
       if ($lg.Count -lt 2) { throw "$nomComplet vide" }
       $cols = $lg[0].TrimStart([char]0xFEFF).Split(';')
-      $nums = @('PV_TTC', 'PV_HT', 'ANCIEN_PV_TTC', 'PA_NET', 'PA_BRUT', 'TAUX_MARGE_HT', 'COLISAGE', 'PA_NET_FOURNISSEUR', 'PA_BRUT_FOURNISSEUR', 'PV_CONSEILLE_TTC', 'STOCK', 'PMP', 'DERNIER_PA', 'PERTES', 'POIDS', 'DLC_JOURS', 'NB_FOURNISSEURS')
+      $nums = @('PV_TTC', 'PV_HT', 'ANCIEN_PV_TTC', 'PA_NET', 'PA_BRUT', 'TAUX_MARGE_HT', 'COLISAGE', 'PA_NET_FOURNISSEUR', 'PA_BRUT_FOURNISSEUR', 'PV_CONSEILLE_TTC', 'STOCK', 'PMP', 'DERNIER_PA', 'PERTES', 'POIDS', 'DLC_JOURS', 'NB_FOURNISSEURS', 'PROMO_PV')
       $isN = @($cols | ForEach-Object { $nums -contains $_ })
       $reN = New-Object Text.RegularExpressions.Regex '^-?\d+(,\d+)?$'
       $reC = New-Object Text.RegularExpressions.Regex '[\x00-\x1f]'
