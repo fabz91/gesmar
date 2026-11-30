@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="218">
+<meta name="gm-version" content="219">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -2752,7 +2752,7 @@ function flKpi(y,m,st){const v=flVentes(y,m),ids=flIds(),ach=Math.round(ids.redu
   if(!ids.length)return box("—","Cliquez pour choisir les fournisseurs");
   // v195 : 3 % des ventes jetés (démarque fruits et légumes, demande du gérant) retirés de la marge
   const mg=v.ca-ach-v.ca*FL_DEM,tx=v.ca?mg/v.ca:null;
-  return box(`${pct(tx)} <span class="vm">(−3 % démarque)</span>`,`Ventes ${v.liste?"fournisseur 2 ":""}${eur.format(v.ca)} · achats ${eur.format(ach)}`,tx!=null&&tx<0?"alert":"")}
+  return box(`${pct(tx)} <span class="vm">(−3 % démarque)</span>`,`Ventes ${eur.format(v.ca)} · achats ${eur.format(ach)}`,tx!=null&&tx<0?"alert":"")}
 const FL_DEM=0.03;
 function flCfgOuvrir(){const y=S.year,m=S.month,st=monthStats(y,m),o=document.createElement("div");o.className="facov";o.id="flPop";
   const fill=()=>{const ids=new Set(flIds()),L=S.fourn.filter(f=>!f.supprime&&!isParent(f)).sort((a,b)=>((st.par||{})[b.id]||0)-((st.par||{})[a.id]||0)||String(a.nom).localeCompare(String(b.nom)));
