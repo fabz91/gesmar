@@ -205,7 +205,20 @@ try {
     if (ColOk 'STOCK' 'ID_ART') {
       $from += ' OUTER APPLY (SELECT TOP 1 * FROM STOCK z WHERE z.ID_ART = a.ID_ART) s'
       $sel += (K 's' 'STOCK' 'STK_DISP' 'STOCK'), (K 's' 'STOCK' 'PX_PMP' 'PMP'), (K 's' 'STOCK' 'DERN_PA' 'DERNIER_PA')
-    } else { $sel += 'NULL AS [STOCK]', 'NULL AS [PMP]', 'NULL AS [DERNIER_PA]' }
+      # 30/11 (onglet Videor de GESTAT) : date du dernier achat et pertes cumulees
+      $cdp = PC 'STOCK' @('DATE_DERN_PA', 'DAT_DERN_PA', 'DATDERN_PA', 'DATDERPA', 'DATE_DERNPA', 'DT_DERN_PA', 'DATDERNPA')
+      $sel += $(if ($cdp) { "s.[$cdp] AS [DATE_DERNIER_PA]" } else { 'NULL AS [DATE_DERNIER_PA]' }), (K 's' 'STOCK' 'CUMUL_PERTE' 'PERTES')
+    } else { $sel += 'NULL AS [STOCK]', 'NULL AS [PMP]', 'NULL AS [DERNIER_PA]', 'NULL AS [DATE_DERNIER_PA]', 'NULL AS [PERTES]' }
+    # 30/11 (onglet Videor de GESTAT) : tous les codes-barres, poids, DLC, date de creation, nombre de fournisseurs
+    if ((ColOk 'CODE_VENTE' 'ID_ART') -and (ColOk 'CODE_VENTE' 'EAN')) {
+      $w4 = if (ColOk 'CODE_VENTE' 'DATSUP') { 'AND c4.DATSUP IS NULL' } else { '' }
+      $sel += "STUFF((SELECT ' ' + LTRIM(RTRIM(CAST(c4.EAN AS varchar(50)))) FROM CODE_VENTE c4 WHERE c4.ID_ART = a.ID_ART $w4 FOR XML PATH('')), 1, 1, '') AS [TOUS_EAN]"
+    } else { $sel += 'NULL AS [TOUS_EAN]' }
+    $sel += (K 'a' 'ARTICLE' 'POIDS' 'POIDS')
+    if ((ColOk 'ARTICLE_COMPLEMENT' 'ID_ART') -and (ColOk 'ARTICLE_COMPLEMENT' 'DLC_NBJ')) { $sel += '(SELECT TOP 1 ac.DLC_NBJ FROM ARTICLE_COMPLEMENT ac WHERE ac.ID_ART = a.ID_ART) AS [DLC_JOURS]' } else { $sel += 'NULL AS [DLC_JOURS]' }
+    $cdc = PC 'ARTICLE' @('DATCRE', 'DATE_CRE', 'DAT_CRE', 'DATE_CREATION', 'DATCREA', 'DATCREAT', 'DT_CREATION', 'DATE_CREAT')
+    $sel += $(if ($cdc) { "a.[$cdc] AS [DATE_CREATION]" } else { 'NULL AS [DATE_CREATION]' })
+    if (ColOk 'REFERFOU' 'ID_ART') { $sel += '(SELECT COUNT(*) FROM REFERFOU f5 WHERE f5.ID_ART = a.ID_ART) AS [NB_FOURNISSEURS]' } else { $sel += 'NULL AS [NB_FOURNISSEURS]' }
     $ordA = if (ColOk 'ARTICLE' 'COD_ART') { ' ORDER BY a.COD_ART' } else { '' }
     $nomComplet = "ARTICLES-$magU-complet.csv"
     try {
@@ -239,6 +252,43 @@ try {
       foreach ($d in $ciG) { $f = Join-Path $d 'articles-fournisseurs-videor.json'; [IO.File]::WriteAllText($f + '.tmp', $jsF, $u8); Move-Item -Force ($f + '.tmp') $f }
       $bilan += "fournisseurs GESTAT $nm codes ($($fl.Count) fournisseurs)"
     } catch { Log ('Articles : fournisseurs pour GESTAT non faits (' + $_.Exception.Message + ')') }
+
+    # e) 30/11 : toute la base articles (le fichier complet ci-dessus) -> articles-videor.json dans les donnees de GESTAT (onglet Videor)
+    #    { v, quand, base, mag, nb, cols:[noms des colonnes], rows:[[valeurs]] } ; nombres en vrais nombres, le reste en texte
+    try {
+      $ciG = @((Join-Path $env:APPDATA 'GES\GESTAT\donnees'), (Join-Path $env:APPDATA 'GESTAT\donnees')) | Where-Object { Test-Path $_ }
+      if (-not $ciG) { throw 'dossier des donnees de GESTAT introuvable' }
+      $fc = Join-Path $dosArt $nomComplet
+      if (-not (Test-Path $fc)) { throw "$nomComplet absent" }
+      $lg = [IO.File]::ReadAllLines($fc, [Text.Encoding]::UTF8)
+      if ($lg.Count -lt 2) { throw "$nomComplet vide" }
+      $cols = $lg[0].TrimStart([char]0xFEFF).Split(';')
+      $nums = @('PV_TTC', 'PV_HT', 'ANCIEN_PV_TTC', 'PA_NET', 'PA_BRUT', 'TAUX_MARGE_HT', 'COLISAGE', 'PA_NET_FOURNISSEUR', 'PA_BRUT_FOURNISSEUR', 'PV_CONSEILLE_TTC', 'STOCK', 'PMP', 'DERNIER_PA', 'PERTES', 'POIDS', 'DLC_JOURS', 'NB_FOURNISSEURS')
+      $isN = @($cols | ForEach-Object { $nums -contains $_ })
+      $reN = New-Object Text.RegularExpressions.Regex '^-?\d+(,\d+)?$'
+      $reC = New-Object Text.RegularExpressions.Regex '[\x00-\x1f]'
+      $sbA = New-Object System.Text.StringBuilder (8MB)
+      $nA = 0
+      for ($i = 1; $i -lt $lg.Count; $i++) {
+        if (-not $lg[$i]) { continue }
+        $p = $lg[$i].Split(';')
+        if ($nA) { [void]$sbA.Append(',') }
+        [void]$sbA.Append('[')
+        for ($j = 0; $j -lt $cols.Count; $j++) {
+          if ($j) { [void]$sbA.Append(',') }
+          $v = if ($j -lt $p.Count) { $p[$j].Trim() } else { '' }
+          if ($v -eq '') { [void]$sbA.Append('null') }
+          elseif ($isN[$j] -and $reN.IsMatch($v)) { [void]$sbA.Append($v.Replace(',', '.')) }
+          else { [void]$sbA.Append('"' + $reC.Replace($v.Replace('\', '\\').Replace('"', '\"'), ' ') + '"') }
+        }
+        [void]$sbA.Append(']'); $nA++
+      }
+      $cj = ($cols | ForEach-Object { '"' + $_.Replace('"', '') + '"' }) -join ','
+      $jsA = '{"v":1,"quand":"' + (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss') + '","base":"' + $db + '","mag":"' + $mag + '","nb":' + $nA + ',"cols":[' + $cj + '],"rows":[' + $sbA.ToString() + ']}'
+      $u8A = New-Object System.Text.UTF8Encoding($false)
+      foreach ($d in $ciG) { $f = Join-Path $d 'articles-videor.json'; [IO.File]::WriteAllText($f + '.tmp', $jsA, $u8A); Move-Item -Force ($f + '.tmp') $f }
+      $bilan += "base articles GESTAT $nA articles"
+    } catch { Log ('Articles : base articles pour GESTAT non faite (' + $_.Exception.Message + ')') }
 
     [IO.File]::WriteAllText($repere, ((Get-Date).ToString('dd/MM/yyyy HH:mm') + "`r`n" + ($bilan -join "`r`n")), $bom)
     Log ('Articles OK en ' + [int]((Get-Date) - $t0).TotalSeconds + ' s : ' + ($bilan -join ', '))
