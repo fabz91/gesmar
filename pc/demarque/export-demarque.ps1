@@ -224,9 +224,12 @@ try {
     $promoLog = ''
     try {
       function ColsDe($t) { return @($ca.Keys | Where-Object { $_.StartsWith($t + '.') } | ForEach-Object { $_.Substring($t.Length + 1) } | Sort-Object) }
-      function ColDate($t, $mot) { foreach ($c in (ColsDe $t)) { if ($c -match $mot -and $c -match 'DAT|DT|JOUR' -and $c -notmatch '^A[A-Z]*DAT|CRE|MAJ|MODIF|SAISIE') { return $c } }; return $null }
+      # Videor (vu a BREDIS le 30/11) : PROMOTION = ID_ART, ID_PROMO, DD_PRO (debut), DF_PRO (fin), PVTTC_DEB, PA_NET_DEB, CODTH ; PROMO_MAG = ID_PROMO, ID_TIERS, FLGVALID, PVTTC_ENCOURS...
+      function ColDate($t, $mot) { $exp = if ($mot -eq 'DEB') { @('DD_PRO', 'DD_PROMO', 'DATDEB', 'DATE_DEB', 'DATE_DEBUT', 'DAT_DEB') } else { @('DF_PRO', 'DF_PROMO', 'DATFIN', 'DATE_FIN', 'DAT_FIN') }
+        foreach ($c in $exp) { if (ColOk $t $c) { return $c } }
+        foreach ($c in (ColsDe $t)) { if ($c -match $mot -and $c -match 'DAT|DT|JOUR' -and $c -notmatch '^A[A-Z]*DAT|CRE|MAJ|MODIF|SAISIE') { return $c } }; return $null }
       function ColPrix($t) { $cs2 = ColsDe $t; foreach ($c in $cs2) { if ($c -match '^(PV|PX|PRIX)' -and $c -match 'PROMO|PRO') { return $c } }; foreach ($c in $cs2) { if ($c -match '^(PV|PX|PRIX)' -and $c -match 'TTC') { return $c } }; foreach ($c in $cs2) { if ($c -match '^(PV|PX|PRIX)') { return $c } }; return $null }
-      function ColLib($t) { foreach ($c in (ColsDe $t)) { if ($c -match '^(LIB|DESIGN|NOM|DESCRIP)') { return $c } }; return $null }
+      function ColLib($t) { foreach ($c in (ColsDe $t)) { if ($c -match '^(LIB|DESIGN|NOM|DESCRIP)') { return $c } }; if (ColOk $t 'CODTH') { return 'CODTH' }; return $null }
       function DateSql($t, $c, $jours) {
         $ty = $typ[($t + '.' + $c).ToUpper()]; $d = (Get-Date).AddDays($jours)
         if ($ty -match 'date|time') { return "CAST('" + $d.ToString('yyyy-MM-dd') + "' AS date)" }
