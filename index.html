@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="217">
+<meta name="gm-version" content="218">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -1494,11 +1494,12 @@ if(window.api&&typeof window.api.load==="function"){setTimeout(demAuto,30000);se
 const flN=c=>String(c==null?"":c).trim().replace(/^0+(?=\d{8})/,""); // même nettoyage que les codes des ventes (vtParse)
 function flAuto(){if(!PC||!S.db||!S.store)return;let t=null;try{t=window.api.load("fruits-legumes-videor")}catch(e){return}if(!t)return;
   let o;try{o=JSON.parse(t)}catch(e){return}if(!o||!o.quand||!Array.isArray(o.articles)||(o.mag&&o.mag!==S.store))return;
-  if(S.flArt&&S.flArt.quand===o.quand&&S.flArt.v===2)return;
+  if(S.flArt&&S.flArt.quand===o.quand&&S.flArt.v===3)return;
   const k=new Set(),ad=c=>{const n=flN(c);if(n){k.add(n);k.add(n.replace(/^0+(?=\d)/,""))}};
-  (o.codes||[]).forEach(ad);(o.eans||[]).forEach(e=>{e=String(e).trim();ad(e);if(/^\d{8,}$/.test(e))ad(e.slice(0,-1))}); // v217 : dans les ventes de la caisse, le code-barres EAN13 n'a pas son dernier chiffre
+  (o.codes||[]).forEach(ad);(o.eans||[]).forEach(e=>{e=String(e).trim();ad(e);if(/^\d{8,}$/.test(e))ad(e.slice(0,-1));
+    const plu=/^0{5,}(\d{1,6})$/.exec(e);if(plu){const n=plu[1].replace(/^0+(?=\d)/,"");if(n.length<12)k.add(n+"E".repeat(12-n.length))}}); // v218 : article au PLU (ex. 0000000000158) = « 158EEEEEEEEE » dans les ventes // v217 : dans les ventes de la caisse, le code-barres EAN13 n'a pas son dernier chiffre
   if(!k.size)return;
-  const d={v:2,quand:o.quand,mag:o.mag||S.store,fournisseur:o.fournisseur||"",nb:o.nb||o.articles.length,k:[...k]};
+  const d={v:3,quand:o.quand,mag:o.mag||S.store,fournisseur:o.fournisseur||"",nb:o.nb||o.articles.length,k:[...k]};
   S.db.doc(P("reglages/fl")).set(d).then(()=>{S.flArt=d;render()},e=>console.error(e))}
 if(window.api&&typeof window.api.load==="function"){setTimeout(flAuto,35000);setInterval(flAuto,10*60000)}
 async function addDemarque(){
@@ -2736,7 +2737,9 @@ function flVentes(y,m){const a=y+"-"+String(m+1).padStart(2,"0")+"-01",t=todayIS
   vtGet(a,b).then(days=>{let ca=0,kg=0;const A=vtAgg(days);for(const r of vtLst(A.ray))if(flIsRay(r.nm)){ca+=r.ca;kg+=r.kg||0}
       // v216 : avec la liste Videor (fournisseur n° 2), ventes = ventes de ces articles, quel que soit le rayon
       const L=S.flArt&&Array.isArray(S.flArt.k)&&S.flArt.k.length?new Set(S.flArt.k):null;let liste=0,na=0,caL=0;
-      if(L){for(const e of vtLst(A.art)){const c=flN(e.k);if(L.has(c)||L.has(c.replace(/^0+(?=\d)/,""))){caL+=e.ca;na++}}if(na){liste=1;ca=caL}}
+      if(L){ // v218 : articles du fournisseur 2 + tout ce qui est vendu dans le rayon FRUITS ET LEGUMES (touches « FRUITS ET LEGUME », PLU…)
+        const rOk=new Set(vtLst(A.ray).filter(r=>flIsRay(r.nm)).map(r=>r.k)),fOk=new Set(vtLst(A.fam).filter(f=>rOk.has(f.x)).map(f=>f.k)),sOk=new Set(vtLst(A.sf).filter(x=>fOk.has(x.x)).map(x=>x.k));
+        for(const e of vtLst(A.art)){const c=flN(e.k);if(L.has(c)||L.has(c.replace(/^0+(?=\d)/,""))){caL+=e.ca;na++}else if(sOk.has(e.x))caL+=e.ca}if(na){liste=1;ca=caL}}
       Object.assign(o,{etat:"ok",ca:Math.round(ca*100)/100,kg,nj:days.length,liste,na,t:Date.now()})})
     .catch(e=>Object.assign(o,{etat:"err",err:e.message||String(e),t:Date.now()}))
     .finally(()=>{const el=document.getElementById("flKpi");if(el&&S.tab==="saisie"){const y2=S.year,m2=S.month;el.outerHTML=flKpi(y2,m2,monthStats(y2,m2))}});
