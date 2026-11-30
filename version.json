@@ -1,1 +1,1 @@
-{"version": 211, "note": "Saisie : seules les factures du dossier FOURNISSEURS de la comptable (et DIAPAR) sont lues ; colonnes créées à tort (NOVEMBRE, LAVAGE, BIP & GO…) nettoyées"}
+{"version": 212, "note": "Saisie : les colonnes vidées des fournisseurs supprimés (NOVEMBRE, ENGIE, LAVAGE, PICKUP…) ne s'affichent plus"}

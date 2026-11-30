@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="211">
+<meta name="gm-version" content="212">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -521,7 +521,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=211;
+const APP_VERSION=212;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -614,7 +614,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="lgp")
 
 /* --- Saisie sur téléphone : un jour à la fois --- */
 const WD=["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"],WDL=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
-function phCols(y,key,J){const used=new Set();Object.values(J).forEach(j=>Object.keys((j&&j.achats)||{}).forEach(k=>used.add(k)));
+function phCols(y,key,J){const used=new Set();Object.values(J).forEach(j=>Object.entries((j&&j.achats)||{}).forEach(([k,v])=>{if(v||(v!=null&&S.fourn.some(f=>f.id===k)))used.add(k)})); // v212 : case vidée (null) d'un fournisseur supprimé : plus de colonne
   const mc=monthCols(key),cols=S.fourn.filter(f=>(mc.includes(f.id)&&!isInactif(f))||used.has(f.id));
   used.forEach(k=>{if(!cols.find(f=>f.id===k)&&!S.fourn.find(f=>f.id===k))cols.push({id:k,nom:k})});
   return cols.sort((a,b)=>(a.ordre??99)-(b.ordre??99))}
@@ -1055,7 +1055,7 @@ function vInventaires(y){
 function vSaisie(){
   const y=S.year,m=S.month,key=mkey(y,m);const doc=S.mois[key]||{jours:{}};const J=doc.jours||{};
   const nd=new Date(y,m+1,0).getDate();
-  const used=new Set();Object.values(J).forEach(j=>Object.keys((j&&j.achats)||{}).forEach(k=>used.add(k)));
+  const used=new Set();Object.values(J).forEach(j=>Object.entries((j&&j.achats)||{}).forEach(([k,v])=>{if(v||(v!=null&&S.fourn.some(f=>f.id===k)))used.add(k)})); // v212 : case vidée (null) d'un fournisseur supprimé : plus de colonne
   const mc=monthCols(key),cols=S.fourn.filter(f=>(mc.includes(f.id)&&!isInactif(f))||used.has(f.id)); // v77 : un fournisseur qui a des montants ce mois reste affiché
   used.forEach(k=>{if(!cols.find(f=>f.id===k)&&!S.fourn.find(f=>f.id===k))cols.push({id:k,nom:k})});
   // v74 : colonnes retirées = tous les fournisseurs utilisés dans l'année qui ne sont pas affichés ce mois-ci
