@@ -1,1 +1,1 @@
-{"version": 212, "note": "Saisie : les colonnes vidées des fournisseurs supprimés (NOVEMBRE, ENGIE, LAVAGE, PICKUP…) ne s'affichent plus"}
+{"version": 213, "note": "Avoirs : une déclaration est reliée à un avoir à plusieurs produits (Saint Prim) par le montant de chaque produit"}

@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="212">
+<meta name="gm-version" content="213">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -521,7 +521,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=212;
+const APP_VERSION=213;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2357,7 +2357,11 @@ const avLigDe=(x,a)=>{const f=refN(a&&a.facture);if(!f)return null;return (x.lig
 // mots du produit (4 lettres et plus) communs avec les produits de l'avoir
 const avMots=t=>new Set(String(t||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/[^A-Z]+/).filter(w=>w.length>=4));
 const facFournAv=id=>id==="diapar"?["diapar","epicerie","aa","frais"]:[id];
-function facCandidats(x){const codes=new Set([...(x.lignes||[]).map(a=>String(a.code||"").replace(/^0+/,"")),...(x.codes||[]).map(c=>String(c).replace(/^0+/,""))].filter(Boolean));
+function facCandidats(x){const codes=new Set([...(x.lignes||[]).map(a=>String(a.code||"").replace(/^0+/,"")),...(x.lignes||[]).flatMap(a=>(a.produits||[]).map(q=>String(q.code||"").replace(/^0+/,""))),...(x.codes||[]).map(c=>String(c).replace(/^0+/,""))].filter(Boolean));
+  /* v213 : avoir à plusieurs produits (Saint Prim : betterave 9,60 + thym-laurier 23,75 + navet 9,25 = 42,60) : chaque déclaration est comparée au montant
+     de CHAQUE produit, pas seulement au total de l'avoir (avant : aucune correspondance). Montant exact d'un produit = 10 points, pour que les déclarations
+     suivantes du même avoir soient aussi reliées (règle « déjà relié : seulement avec ≥ 10 »). */
+  const PRODS=(x.lignes||[]).flatMap(l=>(l.produits&&l.produits.length>1?l.produits:[]).filter(q=>q.ht!=null));
   const out=[],REFS=avRefs(x),LIES=avLies(x);
   for(const a of S.avoirs){const ded=a.statut==="accepte"||a.statut==="deduit"; /* v125 : une déclaration passée en Déduit à la main est aussi rapprochée (sinon comptée deux fois) */
     if(!(EN_COURS.includes(a.statut)||ded)||a.avoirAuto||(x.refus||[]).includes(a.id))continue;
@@ -2368,7 +2372,9 @@ function facCandidats(x){const codes=new Set([...(x.lignes||[]).map(a=>String(a.
     if(fr.length>=4&&REFS.has(fr)){sc=12;raison="même n° de bon / facture ("+a.facture+")"}
     else if(c&&codes.has(c)){sc=10;raison="même code article ("+a.code+")"}
     else if(a.montant){const ht=a.montant,lig=(x.lignes||[]).find(l=>l.ht!=null&&Math.abs(l.ht-ht)<=0.02);
+      const pq=!lig&&PRODS.find(q=>Math.abs(q.ht-ht)<=0.02);
       if(lig){sc=6;raison="même montant HT ("+eur2.format(ht)+")"}
+      else if(pq){sc=10;raison="même montant HT qu'un produit de l'avoir ("+(pq.lib||"")+" · "+eur2.format(ht)+")"}
       else if(!(x.lignes||[]).length&&Math.abs(ht*avTva(a)-x.total)<=Math.max(0.05,x.total*0.01)){sc=5;raison="montant proche ("+eur2.format(x.total)+" TTC)"}}
     if(sc){const mw=avMots(a.produit),lw=avMots((x.lignes||[]).map(l=>l.libelle+" "+(l.produits||[]).map(q=>q.lib).join(" ")).join(" "));if([...mw].some(w=>lw.has(w))){sc+=1;raison+=", même produit"}}
     if(sc&&LIES.length&&sc<10)continue; /* déjà relié : une autre déclaration seulement avec le même n° de bon ou le même code */
