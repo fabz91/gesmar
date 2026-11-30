@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="215">
+<meta name="gm-version" content="216">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -1488,6 +1488,18 @@ async function demAuto(){if(DEMA_BUSY||!PC||!S.db||!S.store||S.avOk!==S.store||!
   const cle="gesmar-dem-auto-"+S.store;if(rawLoad(cle)===String(o.quand))return;
   DEMA_BUSY=true;try{if(await demVideorImporter(o.csv,true))rawSave(cle,String(o.quand))}catch(e){console.error(e)}finally{DEMA_BUSY=false}}
 if(window.api&&typeof window.api.load==="function"){setTimeout(demAuto,30000);setInterval(demAuto,10*60000)}
+/* v216 : liste des articles du fournisseur n° 2 « FRUITS ET LEGUMES » de Videor. La même tâche Windows (export-demarque.ps1, partie c) écrit à chaque passage
+   « fruits-legumes-videor.json » {v, quand, base, mag, fournisseur, nb, codes, eans, articles} dans le dossier des données de GESMAR. Le PC Videor l'envoie en ligne
+   (reglages/fl du magasin : {quand, mag, fournisseur, nb, k:[codes de vente]}) ; tous les PC et le téléphone s'en servent pour la marge fruits et légumes. */
+const flN=c=>String(c==null?"":c).trim().replace(/^0+(?=\d{8})/,""); // même nettoyage que les codes des ventes (vtParse)
+function flAuto(){if(!PC||!S.db||!S.store)return;let t=null;try{t=window.api.load("fruits-legumes-videor")}catch(e){return}if(!t)return;
+  let o;try{o=JSON.parse(t)}catch(e){return}if(!o||!o.quand||!Array.isArray(o.articles)||(o.mag&&o.mag!==S.store))return;
+  if(S.flArt&&S.flArt.quand===o.quand)return;
+  const k=new Set();(o.codes||[]).concat(o.eans||[]).forEach(c=>{const n=flN(c);if(n){k.add(n);k.add(n.replace(/^0+(?=\d)/,""))}});
+  if(!k.size)return;
+  const d={quand:o.quand,mag:o.mag||S.store,fournisseur:o.fournisseur||"",nb:o.nb||o.articles.length,k:[...k]};
+  S.db.doc(P("reglages/fl")).set(d).then(()=>{S.flArt=d;render()},e=>console.error(e))}
+if(window.api&&typeof window.api.load==="function"){setTimeout(flAuto,35000);setInterval(flAuto,10*60000)}
 async function addDemarque(){
   const v=parseNum($("#demMontant").value);if(!(v>0)){toast("Montant illisible : par ex. 12,50");return}
   const date=$("#demDate").value;if(!date){toast("Choisissez une date");return}
@@ -2717,28 +2729,31 @@ const flIsRay=nm=>/fruit/i.test(nm||"")&&/l[eé]gum/i.test(nm||"")&&!/\bLS\b/i.t
 function flIds(){const any=S.fourn.some(f=>f.fl!=null);return S.fourn.filter(f=>!f.supprime&&(any?!!f.fl:/saint\s*-?\s*prim|laurance/i.test(f.nom||""))).map(f=>f.id)}
 const FLV={};
 function flVentes(y,m){const a=y+"-"+String(m+1).padStart(2,"0")+"-01",t=todayISO(),fin=new Date(y,m+1,0),b0=y+"-"+String(m+1).padStart(2,"0")+"-"+String(fin.getDate()).padStart(2,"0"),b=b0<t?b0:t,k=S.store+"|"+a+"|"+b;
-  const c=FLV[k];if(c&&(c.etat==="cours"||Date.now()-c.t<10*60000))return c;
-  const o=FLV[k]={etat:"cours",t:Date.now()};
+  const c=FLV[k];if(c&&c.fq===(S.flArt&&S.flArt.quand)&&(c.etat==="cours"||Date.now()-c.t<10*60000))return c;
+  const o=FLV[k]={etat:"cours",t:Date.now(),fq:S.flArt&&S.flArt.quand};
   if(a>t){o.etat="ok";o.ca=0;o.kg=0;o.nj=0;return o}
   vtGet(a,b).then(days=>{let ca=0,kg=0;const A=vtAgg(days);for(const r of vtLst(A.ray))if(flIsRay(r.nm)){ca+=r.ca;kg+=r.kg||0}
-      Object.assign(o,{etat:"ok",ca:Math.round(ca*100)/100,kg,nj:days.length,t:Date.now()})})
+      // v216 : avec la liste Videor (fournisseur n° 2), ventes = ventes de ces articles, quel que soit le rayon
+      const L=S.flArt&&Array.isArray(S.flArt.k)&&S.flArt.k.length?new Set(S.flArt.k):null;let liste=0,na=0,caL=0;
+      if(L){for(const e of vtLst(A.art)){const c=flN(e.k);if(L.has(c)||L.has(c.replace(/^0+(?=\d)/,""))){caL+=e.ca;na++}}if(na){liste=1;ca=caL}}
+      Object.assign(o,{etat:"ok",ca:Math.round(ca*100)/100,kg,nj:days.length,liste,na,t:Date.now()})})
     .catch(e=>Object.assign(o,{etat:"err",err:e.message||String(e),t:Date.now()}))
     .finally(()=>{const el=document.getElementById("flKpi");if(el&&S.tab==="saisie"){const y2=S.year,m2=S.month;el.outerHTML=flKpi(y2,m2,monthStats(y2,m2))}});
   return o}
 function flKpi(y,m,st){const v=flVentes(y,m),ids=flIds(),ach=Math.round(ids.reduce((t,id)=>t+((st.par||{})[id]||0),0)*100)/100;
-  const box=(val,d,cls)=>`<div class="kpi${cls?" "+cls:""}" id="flKpi" data-act="flcfg" style="cursor:pointer" title="Ventes du rayon FRUITS ET LEGUMES − achats des fournisseurs de fruits et légumes − 3 % des ventes jetés (démarque), sans les stocks. Cliquez pour choisir les fournisseurs."><span class="lbl">Marge fruits et légumes</span><span class="v">${val}</span><span class="d">${d}</span></div>`;
+  const box=(val,d,cls)=>`<div class="kpi${cls?" "+cls:""}" id="flKpi" data-act="flcfg" style="cursor:pointer" title="Ventes des articles du fournisseur n° 2 FRUITS ET LEGUMES de Videor (sinon du rayon FRUITS ET LEGUMES) − achats des fournisseurs de fruits et légumes − 3 % des ventes jetés (démarque), sans les stocks. Cliquez pour choisir les fournisseurs."><span class="lbl">Marge fruits et légumes</span><span class="v">${val}</span><span class="d">${d}</span></div>`;
   if(v.etat==="cours")return box("…","Lecture des ventes…");
   if(v.etat==="err")return box("—",esc(/connect|G20/i.test(v.err)?"Ventes : connexion G20 nécessaire":"Ventes illisibles"));
   if(!v.nj)return box("—","Pas de ventes ce mois");
   if(!ids.length)return box("—","Cliquez pour choisir les fournisseurs");
   // v195 : 3 % des ventes jetés (démarque fruits et légumes, demande du gérant) retirés de la marge
   const mg=v.ca-ach-v.ca*FL_DEM,tx=v.ca?mg/v.ca:null;
-  return box(`${pct(tx)} <span class="vm">(−3 % démarque)</span>`,`Ventes ${eur.format(v.ca)} · achats ${eur.format(ach)}`,tx!=null&&tx<0?"alert":"")}
+  return box(`${pct(tx)} <span class="vm">(−3 % démarque)</span>`,`Ventes ${v.liste?"fournisseur 2 ":""}${eur.format(v.ca)} · achats ${eur.format(ach)}`,tx!=null&&tx<0?"alert":"")}
 const FL_DEM=0.03;
 function flCfgOuvrir(){const y=S.year,m=S.month,st=monthStats(y,m),o=document.createElement("div");o.className="facov";o.id="flPop";
   const fill=()=>{const ids=new Set(flIds()),L=S.fourn.filter(f=>!f.supprime&&!isParent(f)).sort((a,b)=>((st.par||{})[b.id]||0)-((st.par||{})[a.id]||0)||String(a.nom).localeCompare(String(b.nom)));
     o.innerHTML=`<div class="facbox" style="max-width:520px"><div class="band" style="display:flex;justify-content:space-between;align-items:center">Marge fruits et légumes<button class="btn small" data-flx="1">Fermer</button></div><div style="padding:14px 16px">
-      <p class="sub" style="margin:0 0 10px">Ventes du rayon FRUITS ET LEGUMES (sans les fruits et légumes LS du rayon FRAIS) moins les achats des fournisseurs cochés, moins 3 % des ventes pour la démarque (produits jetés), du mois affiché, en TTC. Les stocks ne sont pas comptés : un gros achat en fin de mois fait baisser le taux.</p>
+      <p class="sub" style="margin:0 0 10px">${S.flArt&&S.flArt.nb?`Ventes des <b>${S.flArt.nb} articles du fournisseur n° 2 FRUITS ET LEGUMES</b> de Videor, quel que soit leur rayon (liste du ${esc(frDate(String(S.flArt.quand).slice(0,10)))}, mise à jour toute seule)`:"Ventes du rayon FRUITS ET LEGUMES (sans les fruits et légumes LS du rayon FRAIS)"} moins les achats des fournisseurs cochés, moins 3 % des ventes pour la démarque (produits jetés), du mois affiché, en TTC. Les stocks ne sont pas comptés : un gros achat en fin de mois fait baisser le taux.</p>
       <div class="sub" style="margin-bottom:6px"><b>Fournisseurs de fruits et légumes :</b></div>
       <div class="scroll" style="max-height:50vh">${L.map(f=>`<label style="display:flex;gap:10px;align-items:center;padding:5px 0;cursor:pointer"><input type="checkbox" data-flf="${esc(f.id)}"${ids.has(f.id)?" checked":""}> <span style="flex:1">${esc(f.nom)}</span><span class="sub">${(st.par||{})[f.id]?eur.format(st.par[f.id])+" ce mois":""}</span></label>`).join("")}</div></div></div>`};
   fill();
@@ -3310,7 +3325,7 @@ function importPC(){window.api.importData().then(t=>{if(t){const aj=isAjout(t);i
 let unsubs=[];
 function subscribeStore(){
   unsubs.forEach(u=>{try{u()}catch(_){}});unsubs=[];
-  S.fourn=[];S.mois={};S.avoirs=[];S.avOk=null;S.inv=[];S.reglages=null;S.avoirsAuto=[];S.facImp={};S.facReg=null;if(S.fac){S.fac.liste=[];S.fac.ecartes=[];S.fac.dernier=0}S.confirmDem=null;S.confirmInv=null;S.fFourn="";S.edit=null;S.confirmDel=null;
+  S.fourn=[];S.mois={};S.avoirs=[];S.avOk=null;S.inv=[];S.reglages=null;S.avoirsAuto=[];S.facImp={};S.facReg=null;S.flArt=null;if(S.fac){S.fac.liste=[];S.fac.ecartes=[];S.fac.dernier=0}S.confirmDem=null;S.confirmInv=null;S.fFourn="";S.edit=null;S.confirmDel=null;
   if(!S.store)return render();
   const db=S.db,err=e=>console.error(e);
   unsubs.push(db.collection(P("fournisseurs")).onSnapshot(s=>{S.fourn=s.docs.map(d=>({id:d.id,...d.data()}));schedule()},err));
@@ -3320,6 +3335,7 @@ function subscribeStore(){
   unsubs.push(db.collection(P("avoirsAuto")).onSnapshot(s=>{S.avoirsAuto=s.docs.map(d=>({id:d.id,...d.data()}));schedule()},err)); // v86
   unsubs.push(db.collection(P("factures")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.facImp=o},err));
   unsubs.push(db.doc(P("reglages/factures")).onSnapshot(d=>{S.facReg=d.exists?d.data():null},err));
+  unsubs.push(db.doc(P("reglages/fl")).onSnapshot(d=>{S.flArt=d.exists?d.data():null;schedule()},err)); // v216 : articles du fournisseur n° 2 FRUITS ET LEGUMES (Videor)
   unsubs.push(db.collection(P("inventaires")).onSnapshot(s=>{S.inv=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.date);schedule()},err));
   render();
 }

@@ -15,11 +15,11 @@ $log = Join-Path $dossier 'export-demarque.log'
 function Log($m) { $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $m; Add-Content -Path $log -Value $l -Encoding UTF8; Write-Host $l }
 try { if ((Get-Item $log -ErrorAction SilentlyContinue).Length -gt 200KB) { Remove-Item $log -Force } } catch {}
 
-function Lire($cs, $sql) {
+function Lire($cs, $sql, $delai = 600) {
   $cn = New-Object System.Data.SqlClient.SqlConnection $cs
   $cn.Open()
   try {
-    $cmd = $cn.CreateCommand(); $cmd.CommandTimeout = 120
+    $cmd = $cn.CreateCommand(); $cmd.CommandTimeout = $delai  # 30/11 : 120 s ne suffisait pas a BREDIS (grosse table LIGNES_DOCUMENT)
     $cmd.CommandText = 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; ' + $sql
     $t = New-Object System.Data.DataTable
     $t.Load($cmd.ExecuteReader())
@@ -57,9 +57,13 @@ try {
   if ($Depuis -match '^\d{4}-\d{2}-\d{2}$') { $dep = $Depuis } else { $dep = (Get-Date).AddDays(-$Jours).ToString('yyyy-MM-dd') }
   $depSql = $dep -replace '-', ''  # AAAAMMJJ : sans ambiguite quelle que soit la langue de SQL Server
   if ($lien) {
+    # 30/11 : d'abord les releves (petite table), puis leurs lignes par la liste de leurs ID_DOCUM (plus rapide sur une grosse base)
+    $D = Lire $cs "SELECT d.ID_DOCUM FROM DOCUMENTS d WHERE d.TYPDOC = 'Q' AND d.DATE_DOC >= '$depSql'"
+    $idsD = @($D.Rows | ForEach-Object { "'" + ([string]$_.ID_DOCUM).Replace("'", "''") + "'" })
+    if (-not $idsD) { $idsD = @("'-1'") }
     $sql = "SELECT d.TYPTIERS, d.TYPDOC, d.NODOC, d.DATE_DOC, d.TOT_HT, d.TOT_TTC, l.TYPLIG, $cCode AS CODE, $cEan AS EAN, l.DESIG_LIG, l.QTE_CDE, $cPuHt AS PX_UNIT_HT, $cPuTtc AS PX_UNIT_TTC, l.TOT_HT AS TOT_HT_LIGNE, l.TOT_TTC AS TOT_TTC_LIGNE, l.NOLIG " +
            "FROM DOCUMENTS d LEFT JOIN LIGNES_DOCUMENT l ON l.ID_DOCUM = d.ID_DOCUM " + $(if ($joinArt) { 'LEFT JOIN ARTICLE a ON a.ID_ART = l.ID_ART ' } else { '' }) +
-           "WHERE d.TYPDOC = 'Q' AND d.DATE_DOC >= '$depSql' ORDER BY d.NODOC, l.NOLIG"
+           "WHERE d.ID_DOCUM IN (" + ($idsD -join ',') + ") ORDER BY d.NODOC, l.NOLIG"
   } else {
     Log 'Attention : lien releve -> produits introuvable (ID_DOCUM) : export des releves sans le detail des produits'
     $sql = "SELECT d.TYPTIERS, d.TYPDOC, d.NODOC, d.DATE_DOC, d.TOT_HT, d.TOT_TTC, '' AS TYPLIG, '' AS CODE, '' AS EAN, '' AS DESIG_LIG, NULL AS QTE_CDE, NULL AS PX_UNIT_HT, NULL AS PX_UNIT_TTC, NULL AS TOT_HT_LIGNE, NULL AS TOT_TTC_LIGNE, NULL AS NOLIG FROM DOCUMENTS d WHERE d.TYPDOC = 'Q' AND d.DATE_DOC >= '$depSql' ORDER BY d.NODOC"
@@ -134,13 +138,14 @@ try {
     $toutesCols = Lire $cs "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS"
     $ca = @{}; $tab = @{}
     foreach ($r in $toutesCols.Rows) { $ca[([string]$r.TABLE_NAME + '.' + [string]$r.COLUMN_NAME).ToUpper()] = 1; $tab[([string]$r.TABLE_NAME).ToUpper()] = 1 }
-    function AC($t, $n) { return $ca.ContainsKey(($t + '.' + $n).ToUpper()) }
-    function PC($t, $noms) { foreach ($n in $noms) { if (AC $t $n) { return $n } }; return $null }
+    # (ne pas appeler cette fonction « AC » : AC est un alias de Add-Content dans PowerShell)
+    function ColOk($t, $n) { return $ca.ContainsKey(($t + '.' + $n).ToUpper()) }
+    function PC($t, $noms) { foreach ($n in $noms) { if (ColOk $t $n) { return $n } }; return $null }
     $magU = if ($mag) { $mag.ToUpper() } else { 'VIDEOR' }
     $bilan = @()
     $nk = PC 'NOMENCLATURE' @('ID_NOMEN'); $nl = PC 'NOMENCLATURE' @('LIBNOMEN', 'LIB_NOMEN', 'LIBELLE', 'LIBEL', 'DESIGNATION', 'DESCRIP1', 'NOM')
-    $oR = if (AC 'REFERENCEMENT' 'ID_TIERS_MAG') { 'ORDER BY CASE WHEN x.ID_TIERS_MAG = 2 THEN 0 ELSE 1 END' } else { '' }  # 2 = le magasin
-    function K($al, $t, $n, $nom) { if (AC $t $n) { return "$al.[$n] AS [$nom]" } else { return "NULL AS [$nom]" } }
+    $oR = if (ColOk 'REFERENCEMENT' 'ID_TIERS_MAG') { 'ORDER BY CASE WHEN x.ID_TIERS_MAG = 2 THEN 0 ELSE 1 END' } else { '' }  # 2 = le magasin
+    function K($al, $t, $n, $nom) { if (ColOk $t $n) { return "$al.[$n] AS [$nom]" } else { return "NULL AS [$nom]" } }
 
     if ($Articles -or $vieux) {
     # a) une copie complete de chaque table utile (TIERS : code et nom seulement, sans adresses)
@@ -150,58 +155,58 @@ try {
       try { $n = Ecrire "SELECT TOP 500000 * FROM [$tb]" (Join-Path $dosArt "$tb.csv"); $bilan += "$tb $n" } catch { Log ("Articles : table $tb non lue (" + $_.Exception.Message + ')') }
     }
     if ($tab.ContainsKey('TIERS')) {
-      $ct = @('ID_TIERS', 'CODTIERS', 'TYPTIERS', 'RAISOC', 'NOM') | Where-Object { AC 'TIERS' $_ }
+      $ct = @('ID_TIERS', 'CODTIERS', 'TYPTIERS', 'RAISOC', 'NOM') | Where-Object { ColOk 'TIERS' $_ }
       if ($ct) { try { $n = Ecrire ('SELECT ' + (($ct | ForEach-Object { "[$_]" }) -join ', ') + ' FROM TIERS') (Join-Path $dosArt 'TIERS.csv'); $bilan += "TIERS $n" } catch { Log ('Articles : TIERS non lu (' + $_.Exception.Message + ')') } }
     }
 
     # b) fichier complet : une ligne par article (colonnes absentes de cette version de Videor = vides)
     $sel = @((K 'a' 'ARTICLE' 'COD_ART' 'CODE'), (K 'a' 'ARTICLE' 'DESCRIP1' 'LIBELLE'))
     $from = 'FROM ARTICLE a'
-    if ((AC 'CODE_VENTE' 'ID_ART') -and (AC 'CODE_VENTE' 'EAN')) {
-      $o = if (AC 'CODE_VENTE' 'ORDRE') { 'ORDER BY c.ORDRE' } else { '' }
-      $w2 = if (AC 'CODE_VENTE' 'DATSUP') { 'AND c.DATSUP IS NULL' } else { '' }
+    if ((ColOk 'CODE_VENTE' 'ID_ART') -and (ColOk 'CODE_VENTE' 'EAN')) {
+      $o = if (ColOk 'CODE_VENTE' 'ORDRE') { 'ORDER BY c.ORDRE' } else { '' }
+      $w2 = if (ColOk 'CODE_VENTE' 'DATSUP') { 'AND c.DATSUP IS NULL' } else { '' }
       $sel += 'cv.EAN AS [EAN]'; $from += " OUTER APPLY (SELECT TOP 1 c.EAN FROM CODE_VENTE c WHERE c.ID_ART = a.ID_ART $w2 $o) cv"
     } else { $sel += 'NULL AS [EAN]' }
     # rayon : sous-famille -> famille -> rayon -> departement
-    if ($nk -and $nl -and (AC 'NOMENCLATURE' 'ID_NIVSUP') -and (AC 'ARTICLE' 'ID_NOMEN')) {
+    if ($nk -and $nl -and (ColOk 'NOMENCLATURE' 'ID_NIVSUP') -and (ColOk 'ARTICLE' 'ID_NOMEN')) {
       $from += ' LEFT JOIN NOMENCLATURE n1 ON n1.ID_NOMEN = a.ID_NOMEN LEFT JOIN NOMENCLATURE n2 ON n2.ID_NOMEN = n1.ID_NIVSUP LEFT JOIN NOMENCLATURE n3 ON n3.ID_NOMEN = n2.ID_NIVSUP LEFT JOIN NOMENCLATURE n4 ON n4.ID_NOMEN = n3.ID_NIVSUP'
       $sel += "n4.[$nl] AS [DEPARTEMENT]", "n3.[$nl] AS [RAYON]", "n2.[$nl] AS [FAMILLE]", "n1.[$nl] AS [SOUS_FAMILLE]"
     } else { $sel += 'NULL AS [DEPARTEMENT]', 'NULL AS [RAYON]', 'NULL AS [FAMILLE]', 'NULL AS [SOUS_FAMILLE]' }
     $sel += (K 'a' 'ARTICLE' 'TYPUNIT' 'UNITE'), (K 'a' 'ARTICLE' 'CODETVA' 'CODE_TVA')
     # prix magasin (REFERENCEMENT)
-    $okR = AC 'REFERENCEMENT' 'ID_ART'
+    $okR = ColOk 'REFERENCEMENT' 'ID_ART'
     if ($okR) { $from += " OUTER APPLY (SELECT TOP 1 * FROM REFERENCEMENT x WHERE x.ID_ART = a.ID_ART $oR) r" }
     foreach ($p in @(@('PVTTC', 'PV_TTC'), @('PVHT', 'PV_HT'), @('APVTTC', 'ANCIEN_PV_TTC'), @('PA_NET_MAG', 'PA_NET'), @('PA_BRUT_MAG', 'PA_BRUT'), @('DATE_TARIF', 'DATE_TARIF'), @('FLG_PROMO', 'PROMO'), @('DEFERENCE', 'DEREFERENCE'))) {
       if ($okR) { $sel += (K 'r' 'REFERENCEMENT' $p[0] $p[1]) } else { $sel += "NULL AS [$($p[1])]" }
     }
-    if ($okR -and (AC 'REFERENCEMENT' 'PVHT') -and (AC 'REFERENCEMENT' 'PA_NET_MAG')) {
+    if ($okR -and (ColOk 'REFERENCEMENT' 'PVHT') -and (ColOk 'REFERENCEMENT' 'PA_NET_MAG')) {
       $sel += 'CASE WHEN r.PVHT > 0 AND r.PA_NET_MAG > 0 THEN CAST(ROUND((r.PVHT - r.PA_NET_MAG) * 100.0 / r.PVHT, 1) AS decimal(9,1)) END AS [TAUX_MARGE_HT]'
     } else { $sel += 'NULL AS [TAUX_MARGE_HT]' }
     # fournisseur (celui du referencement, sinon le principal), reference et colisage
-    if ((AC 'REFERFOU' 'ID_ART') -and (AC 'REFERFOU' 'ID_REFFOUR')) {
+    if ((ColOk 'REFERFOU' 'ID_ART') -and (ColOk 'REFERFOU' 'ID_REFFOUR')) {
       $ord = @()
-      if ($okR -and (AC 'REFERENCEMENT' 'ID_REFFOUR')) { $ord += 'CASE WHEN f.ID_REFFOUR = r.ID_REFFOUR THEN 0 ELSE 1 END' }
-      if (AC 'REFERFOU' 'FLG_PRINCI') { $ord += 'f.FLG_PRINCI DESC' }
+      if ($okR -and (ColOk 'REFERENCEMENT' 'ID_REFFOUR')) { $ord += 'CASE WHEN f.ID_REFFOUR = r.ID_REFFOUR THEN 0 ELSE 1 END' }
+      if (ColOk 'REFERFOU' 'FLG_PRINCI') { $ord += 'f.FLG_PRINCI DESC' }
       $ob = if ($ord) { 'ORDER BY ' + ($ord -join ', ') } else { '' }
       $from += " OUTER APPLY (SELECT TOP 1 * FROM REFERFOU f WHERE f.ID_ART = a.ID_ART $ob) rf"
       $sel += (K 'rf' 'REFERFOU' 'REFFOUR' 'REF_FOURNISSEUR'), (K 'rf' 'REFERFOU' 'CONDI' 'COLISAGE')
       $tl = PC 'TIERS' @('RAISOC', 'NOM')
-      if ((AC 'REFERFOU' 'ID_TIERS') -and (AC 'TIERS' 'ID_TIERS') -and $tl) {
+      if ((ColOk 'REFERFOU' 'ID_TIERS') -and (ColOk 'TIERS' 'ID_TIERS') -and $tl) {
         $from += ' LEFT JOIN TIERS t ON t.ID_TIERS = rf.ID_TIERS'
         $sel += (K 't' 'TIERS' 'CODTIERS' 'CODE_FOURNISSEUR'), "t.[$tl] AS [FOURNISSEUR]"
       } else { $sel += 'NULL AS [CODE_FOURNISSEUR]', 'NULL AS [FOURNISSEUR]' }
-      if (AC 'TARIF_FOU' 'ID_REFFOUR') {
-        $od = if (AC 'TARIF_FOU' 'DATE_PA') { 'ORDER BY y.DATE_PA DESC' } else { '' }
+      if (ColOk 'TARIF_FOU' 'ID_REFFOUR') {
+        $od = if (ColOk 'TARIF_FOU' 'DATE_PA') { 'ORDER BY y.DATE_PA DESC' } else { '' }
         $from += " OUTER APPLY (SELECT TOP 1 * FROM TARIF_FOU y WHERE y.ID_REFFOUR = rf.ID_REFFOUR $od) tf"
         $sel += (K 'tf' 'TARIF_FOU' 'PA_NET' 'PA_NET_FOURNISSEUR'), (K 'tf' 'TARIF_FOU' 'PA_BRUT' 'PA_BRUT_FOURNISSEUR'), (K 'tf' 'TARIF_FOU' 'PV' 'PV_CONSEILLE_TTC'), (K 'tf' 'TARIF_FOU' 'DATE_PA' 'DATE_PA')
       } else { $sel += 'NULL AS [PA_NET_FOURNISSEUR]', 'NULL AS [PA_BRUT_FOURNISSEUR]', 'NULL AS [PV_CONSEILLE_TTC]', 'NULL AS [DATE_PA]' }
     } else { $sel += 'NULL AS [REF_FOURNISSEUR]', 'NULL AS [COLISAGE]', 'NULL AS [CODE_FOURNISSEUR]', 'NULL AS [FOURNISSEUR]', 'NULL AS [PA_NET_FOURNISSEUR]', 'NULL AS [PA_BRUT_FOURNISSEUR]', 'NULL AS [PV_CONSEILLE_TTC]', 'NULL AS [DATE_PA]' }
     # stock
-    if (AC 'STOCK' 'ID_ART') {
+    if (ColOk 'STOCK' 'ID_ART') {
       $from += ' OUTER APPLY (SELECT TOP 1 * FROM STOCK z WHERE z.ID_ART = a.ID_ART) s'
       $sel += (K 's' 'STOCK' 'STK_DISP' 'STOCK'), (K 's' 'STOCK' 'PX_PMP' 'PMP'), (K 's' 'STOCK' 'DERN_PA' 'DERNIER_PA')
     } else { $sel += 'NULL AS [STOCK]', 'NULL AS [PMP]', 'NULL AS [DERNIER_PA]' }
-    $ordA = if (AC 'ARTICLE' 'COD_ART') { ' ORDER BY a.COD_ART' } else { '' }
+    $ordA = if (ColOk 'ARTICLE' 'COD_ART') { ' ORDER BY a.COD_ART' } else { '' }
     $nomComplet = "ARTICLES-$magU-complet.csv"
     try {
       $n = Ecrire ('SELECT ' + ($sel -join ', ') + ' ' + $from + $ordA) (Join-Path $dosArt $nomComplet)
@@ -215,36 +220,36 @@ try {
     # c) fruits et legumes : tous les articles du fournisseur n° 2 « FRUITS ET LEGUMES » de Videor, a CHAQUE passage
     #    -> ARTICLES\FRUITS-LEGUMES-<MAG>.csv (pour controle) et fruits-legumes-videor.json dans les donnees de GESMAR
     try {
-      if (-not ((AC 'REFERFOU' 'ID_ART') -and (AC 'REFERFOU' 'ID_TIERS') -and (AC 'TIERS' 'ID_TIERS'))) { throw 'tables REFERFOU / TIERS incompletes' }
+      if (-not ((ColOk 'REFERFOU' 'ID_ART') -and (ColOk 'REFERFOU' 'ID_TIERS') -and (ColOk 'TIERS' 'ID_TIERS'))) { throw 'tables REFERFOU / TIERS incompletes' }
       $tl = PC 'TIERS' @('RAISOC', 'NOM')
       $nomT = if ($tl) { "t.[$tl]" } else { "''" }
       # fournisseur n° 2 : code tiers = 2 (avec ou sans zeros devant) ; sinon nom « FRUITS ET LEGUMES »
       $T2 = $null
-      if (AC 'TIERS' 'CODTIERS') { $T2 = Lire $cs "SELECT t.ID_TIERS, t.CODTIERS, $nomT AS NOM FROM TIERS t WHERE CASE WHEN LTRIM(RTRIM(CAST(t.CODTIERS AS varchar(50)))) <> '' AND LTRIM(RTRIM(CAST(t.CODTIERS AS varchar(50)))) NOT LIKE '%[^0-9]%' THEN CAST(LTRIM(RTRIM(CAST(t.CODTIERS AS varchar(50)))) AS bigint) END = 2" }
+      if (ColOk 'TIERS' 'CODTIERS') { $T2 = Lire $cs "SELECT t.ID_TIERS, t.CODTIERS, $nomT AS NOM FROM TIERS t WHERE CASE WHEN LTRIM(RTRIM(CAST(t.CODTIERS AS varchar(50)))) <> '' AND LTRIM(RTRIM(CAST(t.CODTIERS AS varchar(50)))) NOT LIKE '%[^0-9]%' THEN CAST(LTRIM(RTRIM(CAST(t.CODTIERS AS varchar(50)))) AS bigint) END = 2" }
       if ((-not $T2 -or $T2.Rows.Count -lt 1) -and $tl) { $T2 = Lire $cs "SELECT t.ID_TIERS, '' AS CODTIERS, $nomT AS NOM FROM TIERS t WHERE $nomT LIKE '%FRUIT%LEGUM%'" }
       if (-not $T2 -or $T2.Rows.Count -lt 1) { throw 'fournisseur n° 2 FRUITS ET LEGUMES introuvable dans TIERS' }
       $ids = @($T2.Rows | ForEach-Object { "'" + ([string]$_.ID_TIERS).Replace("'", "''") + "'" }) -join ','
       $fourn = @($T2.Rows | ForEach-Object { ([string]$_.CODTIERS).Trim() + ' ' + ([string]$_.NOM).Trim() }) -join ' / '
       $sF = @((K 'a' 'ARTICLE' 'COD_ART' 'CODE'), (K 'a' 'ARTICLE' 'DESCRIP1' 'LIBELLE'))
       $fF = 'FROM ARTICLE a'
-      if ((AC 'CODE_VENTE' 'ID_ART') -and (AC 'CODE_VENTE' 'EAN')) {
-        $w3 = if (AC 'CODE_VENTE' 'DATSUP') { 'AND c.DATSUP IS NULL' } else { '' }
+      if ((ColOk 'CODE_VENTE' 'ID_ART') -and (ColOk 'CODE_VENTE' 'EAN')) {
+        $w3 = if (ColOk 'CODE_VENTE' 'DATSUP') { 'AND c.DATSUP IS NULL' } else { '' }
         $sF += "STUFF((SELECT ' ' + LTRIM(RTRIM(CAST(c.EAN AS varchar(50)))) FROM CODE_VENTE c WHERE c.ID_ART = a.ID_ART $w3 FOR XML PATH('')), 1, 1, '') AS [EANS]"
       } else { $sF += "NULL AS [EANS]" }
-      if ($nk -and $nl -and (AC 'NOMENCLATURE' 'ID_NIVSUP') -and (AC 'ARTICLE' 'ID_NOMEN')) {
+      if ($nk -and $nl -and (ColOk 'NOMENCLATURE' 'ID_NIVSUP') -and (ColOk 'ARTICLE' 'ID_NOMEN')) {
         $fF += ' LEFT JOIN NOMENCLATURE n1 ON n1.ID_NOMEN = a.ID_NOMEN LEFT JOIN NOMENCLATURE n2 ON n2.ID_NOMEN = n1.ID_NIVSUP LEFT JOIN NOMENCLATURE n3 ON n3.ID_NOMEN = n2.ID_NIVSUP'
         $sF += "n3.[$nl] AS [RAYON]", "n2.[$nl] AS [FAMILLE]"
       } else { $sF += 'NULL AS [RAYON]', 'NULL AS [FAMILLE]' }
       $sF += (K 'a' 'ARTICLE' 'TYPUNIT' 'UNITE')
-      $pr = if (AC 'REFERFOU' 'FLG_PRINCI') { 'MAX(CAST(f.FLG_PRINCI AS varchar(10)))' } else { 'NULL' }
-      $rfx = if (AC 'REFERFOU' 'REFFOUR') { 'MAX(f.REFFOUR)' } else { 'NULL' }
+      $pr = if (ColOk 'REFERFOU' 'FLG_PRINCI') { 'MAX(CAST(f.FLG_PRINCI AS varchar(10)))' } else { 'NULL' }
+      $rfx = if (ColOk 'REFERFOU' 'REFFOUR') { 'MAX(f.REFFOUR)' } else { 'NULL' }
       $fF += " CROSS APPLY (SELECT $pr AS PRINCIPAL, $rfx AS REFFOUR FROM REFERFOU f WHERE f.ID_ART = a.ID_ART AND f.ID_TIERS IN ($ids) HAVING COUNT(*) > 0) q"
       $sF += 'q.PRINCIPAL AS [FOURNISSEUR_PRINCIPAL]', 'q.REFFOUR AS [REF_FOURNISSEUR]'
-      if (AC 'REFERENCEMENT' 'ID_ART') {
+      if (ColOk 'REFERENCEMENT' 'ID_ART') {
         $fF += " OUTER APPLY (SELECT TOP 1 * FROM REFERENCEMENT x WHERE x.ID_ART = a.ID_ART $oR) r"
         $sF += (K 'r' 'REFERENCEMENT' 'PVTTC' 'PV_TTC'), (K 'r' 'REFERENCEMENT' 'PA_NET_MAG' 'PA_NET'), (K 'r' 'REFERENCEMENT' 'DEFERENCE' 'DEREFERENCE')
       } else { $sF += 'NULL AS [PV_TTC]', 'NULL AS [PA_NET]', 'NULL AS [DEREFERENCE]' }
-      $oF = if (AC 'ARTICLE' 'COD_ART') { ' ORDER BY a.COD_ART' } else { '' }
+      $oF = if (ColOk 'ARTICLE' 'COD_ART') { ' ORDER BY a.COD_ART' } else { '' }
       $sqlF = 'SELECT ' + ($sF -join ', ') + ' ' + $fF + $oF
       $nF = Ecrire $sqlF (Join-Path $dosArt "FRUITS-LEGUMES-$magU.csv")
       # liste pour GESMAR : codes Videor et codes-barres des articles F&L
