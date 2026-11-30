@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="214">
+<meta name="gm-version" content="215">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -521,7 +521,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=214;
+const APP_VERSION=215;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2357,7 +2357,14 @@ const avDecade=x=>(x.lignes||[]).length>0&&(x.lignes||[]).every(l=>avLigInfo(l))
 const avLigDe=(x,a)=>{const f=refN(a&&a.facture),L=(x.lignes||[]);
   if(f){const i=L.map(avLigInfo).find(i=>i&&(refN(i.bl)===f||refN(i.n)===f));if(i)return i}
   const m=a&&+a.montant;if(!m)return null;const eq=v=>v!=null&&Math.abs(v-m)<=0.02;
-  const l=L.find(l=>(l.produits||[]).some(q=>eq(q.ht)))||L.find(l=>eq(l.ht));return l?avLigInfo(l):null};
+  const l=L.find(l=>(l.produits||[]).some(q=>eq(q.ht)))||L.find(l=>eq(l.ht));if(l)return avLigInfo(l);
+  const w=avMotLig(L,a);return w?avLigInfo(w.l):null};
+/* v215 : mots du produit communs (BANANE, P20…) entre la déclaration et une ligne d'avoir : utilisé quand ni le bon, ni le code, ni le montant ne correspondent
+   (ex. CLAMART : déclaration BANANE P20 du 05/11 à 21,28 €, avoir Saint Prim n° 383533 BANANE P20 RUP du 16/11 à 23,87 €) */
+const avTok=t=>new Set(String(t||"").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").split(/[^A-Z0-9]+/).filter(w=>/[A-Z]/.test(w)&&(w.length>=4||(/\d/.test(w)&&w.length>=2))&&!["SACHET","VRAC","COLIS","BARQUETTE","FRANCE","CAT1","PIECE"].includes(w)));
+const avLigLib=l=>[(avLigInfo(l)||{}).lib||l.libelle||""].concat((l.produits||[]).map(q=>q.lib||"")).join(" ");
+function avMotLig(L,a){const mw=avTok(a&&a.produit);if(!mw.size)return null;let best=null;
+  for(const l of (L||[])){const lw=avTok(avLigLib(l)),c=[...mw].filter(w=>lw.has(w));if(c.length&&(!best||c.length>best.c.length))best={l,c}}return best}
 // mots du produit (4 lettres et plus) communs avec les produits de l'avoir
 const avMots=t=>new Set(String(t||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/[^A-Z]+/).filter(w=>w.length>=4));
 const facFournAv=id=>id==="diapar"?["diapar","epicerie","aa","frais"]:[id];
@@ -2380,8 +2387,12 @@ function facCandidats(x){const codes=new Set([...(x.lignes||[]).map(a=>String(a.
       if(lig){sc=6;raison="même montant HT ("+eur2.format(ht)+")"}
       else if(pq){sc=10;raison="même montant HT qu'un produit de l'avoir ("+(pq.lib||"")+" · "+eur2.format(ht)+")"}
       else if(!(x.lignes||[]).length&&Math.abs(ht*avTva(a)-x.total)<=Math.max(0.05,x.total*0.01)){sc=5;raison="montant proche ("+eur2.format(x.total)+" TTC)"}}
-    if(sc){const mw=avMots(a.produit),lw=avMots((x.lignes||[]).map(l=>l.libelle+" "+(l.produits||[]).map(q=>q.lib).join(" ")).join(" "));if([...mw].some(w=>lw.has(w))){sc+=1;raison+=", même produit"}}
-    if(sc&&LIES.length&&sc<10)continue; /* déjà relié : une autre déclaration seulement avec le même n° de bon ou le même code */
+    let motLibre=false,parMot=false;
+    if(!sc&&a.date&&x.date&&(Date.parse(x.date)-Date.parse(a.date))<=45*864e5){const w=avMotLig(x.lignes,a);
+      if(w){const li=avLigInfo(w.l),pris=li&&LIES.some(id=>{const d=S.avoirs.find(z=>z.id===id);const q=d&&avLigDe(x,d);return q&&q.n===li.n});
+        if(!pris){sc=3+Math.min(w.c.length,3)+(45-(Date.parse(x.date)-Date.parse(a.date))/864e5)/100; /* à égalité : l'avoir le plus proche de la déclaration */parMot=true;motLibre=!!li;raison="même produit ("+w.c.join(" ")+")"+(a.montant?", montant différent ("+eur2.format(a.montant)+" déclaré)":"")}}}
+    if(sc&&!parMot){const mw=avMots(a.produit),lw=avMots((x.lignes||[]).map(l=>l.libelle+" "+(l.produits||[]).map(q=>q.lib).join(" ")).join(" "));if([...mw].some(w=>lw.has(w))){sc+=1;raison+=", même produit"}}
+    if(sc&&LIES.length&&sc<10&&!motLibre)continue; /* v215 : sauf un produit d'une facture de décade dont l'avoir n'a pas encore de déclaration */ /* déjà relié : une autre déclaration seulement avec le même n° de bon ou le même code */
     if(sc)out.push({a,sc,raison})}
   return out.sort((p,q)=>q.sc-p.sc)}
 // v90 : pour chaque déclaration en cours, l'avoir sur facture qui lui correspond le mieux (proposition à valider)
@@ -3020,7 +3031,7 @@ function vAvoirsAuto(){const T=(S.avoirsAuto||[]),fns=[...new Set(T.map(x=>x.fou
   const decade=x=>{const PR=facPourDecl(),lies=avLies(x).map(id=>S.avoirs.find(z=>z.id===id)).filter(Boolean),props=Object.entries(PR).filter(([id,p])=>p.x.id===x.id).map(([id,p])=>({a:S.avoirs.find(z=>z.id===id),raison:p.raison})).filter(p=>p.a);
     const pris=new Set();const pour=i=>{const ok=a=>{const d=avLigDe(x,a);return!!d&&d.n===i.n}; /* v214 : même bon, sinon même montant qu'un produit de cet avoir */
       const L1=lies.filter(ok),P1=props.filter(p=>ok(p.a));L1.forEach(a=>pris.add(a.id));P1.forEach(p=>pris.add(p.a.id));
-      return L1.map(a=>decl(a,"",true)).join("")+P1.map(p=>decl(p.a,/produit de l'avoir|montant/.test(p.raison||"")?"même montant HT":"même bon de livraison",false)).join("")||`<span class="hist">Aucune déclaration correspondante</span>`}; /* v165 : plus de liaison à la main (décision du gérant) */ /* v164 : sans déclaration, la liste pour relier à la main ; elle laisse la place à « À valider » dès qu'une déclaration correspond */
+      return L1.map(a=>decl(a,"",true)).join("")+P1.map(p=>decl(p.a,/^même produit/.test(p.raison||"")?p.raison:/produit de l'avoir|montant/.test(p.raison||"")?"même montant HT":"même bon de livraison",false)).join("")||`<span class="hist">Aucune déclaration correspondante</span>`}; /* v165 : plus de liaison à la main (décision du gérant) */ /* v164 : sans déclaration, la liste pour relier à la main ; elle laisse la place à « À valider » dès qu'une déclaration correspond */
     const items=(x.lignes||[]).map(l=>{const i=avLigInfo(l);return `<div class="it"><div class="num"><b>Avoir n° ${esc(i.n)}</b><span>du ${esc(i.date)}</span>${i.bl?`<span>BL ${esc(i.bl)}</span>`:""}</div><div>${(l.produits&&l.produits.length>1?l.produits:[{code:i.code,lib:i.lib,ht:null}]).map((q,k,A)=>`<div style="${A.length>1?"margin-bottom:3px":""}">${esc(q.lib)}${A.length>1&&q.ht!=null?` <span class="hist" style="display:inline">· ${eur2.format(q.ht)}</span>`:""}${A.length<2&&q.code?`<div class="hist">${esc(q.code)}</div>`:""}</div>`).join("")}</div><div class="mt">${i.ht!=null?eur2.format(i.ht)+" HT":""}</div><div class="dc">${pour(i)}</div></div>`}).join("");
     const reste=lies.filter(a=>!pris.has(a.id)).map(a=>decl(a,"",true)).join("")+props.filter(p=>!pris.has(p.a.id)).map(p=>decl(p.a,p.raison,false)).join("");
     return `<div class="avdl">${items}${reste?`<div class="it"><div class="num"><b>Autres</b></div><div></div><div></div><div class="dc">${reste}</div></div>`:""}</div>`};
