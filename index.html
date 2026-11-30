@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="213">
+<meta name="gm-version" content="214">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -521,7 +521,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=213;
+const APP_VERSION=214;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2353,7 +2353,11 @@ function avLigInfo(l){const t=String(l&&l.libelle||""),m=t.match(/^(.*?)\s*·?\s
   return m?{lib:m[1].replace(/\s*·\s*$/,"").trim(),n:m[2],date:m[3],bl:m[4]||"",blDate:m[5]||"",code:l.code||"",ht:l.ht}:null}
 const avDecade=x=>(x.lignes||[]).length>0&&(x.lignes||[]).every(l=>avLigInfo(l));
 // la ligne d'avoir qui porte le n° de bon / d'avoir de la déclaration
-const avLigDe=(x,a)=>{const f=refN(a&&a.facture);if(!f)return null;return (x.lignes||[]).map(avLigInfo).find(i=>i&&(refN(i.bl)===f||refN(i.n)===f))||null};
+// v214 : sans n° de bon (ou bon introuvable), l'avoir dont un produit (ou l'avoir lui-même) a le même montant HT que la déclaration
+const avLigDe=(x,a)=>{const f=refN(a&&a.facture),L=(x.lignes||[]);
+  if(f){const i=L.map(avLigInfo).find(i=>i&&(refN(i.bl)===f||refN(i.n)===f));if(i)return i}
+  const m=a&&+a.montant;if(!m)return null;const eq=v=>v!=null&&Math.abs(v-m)<=0.02;
+  const l=L.find(l=>(l.produits||[]).some(q=>eq(q.ht)))||L.find(l=>eq(l.ht));return l?avLigInfo(l):null};
 // mots du produit (4 lettres et plus) communs avec les produits de l'avoir
 const avMots=t=>new Set(String(t||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/[^A-Z]+/).filter(w=>w.length>=4));
 const facFournAv=id=>id==="diapar"?["diapar","epicerie","aa","frais"]:[id];
@@ -2958,7 +2962,7 @@ function facComparer(manId,autoId){const PROP=facPourDecl();
   const lig=(x.lignes||[]).map(l=>`<div>${esc(l.libelle||"")}${l.ht!=null?" · "+eur2.format(l.ht)+" HT":""}</div>`).join(""); /* v169 : sans le code devant le nom du produit */
   /* v162 : facture de décade : on ne montre que l'avoir du bon de la déclaration, et toutes les déclarations de ce bon avec leur total */
   const li=avDecade(x)?avLigDe(x,b):null;
-  const bon=li?S.avoirs.filter(a=>facFournAv(x.fournisseur).includes(a.fournisseur)&&a.statut!=="refuse"&&[refN(li.bl),refN(li.n)].includes(refN(a.facture))):[];
+  const bon=li?S.avoirs.filter(a=>facFournAv(x.fournisseur).includes(a.fournisseur)&&a.statut!=="refuse"&&(!a.avoirAuto||a.avoirAuto===x.id)&&(avLigDe(x,a)||{}).n===li.n):[]; /* v214 : même bon, ou même montant qu'un produit de cet avoir */
   const bonSom=Math.round(bon.reduce((t,a)=>t+(+a.montant||0),0)*100)/100,bonOk=li&&li.ht!=null&&Math.abs(bonSom-li.ht)<0.05,aLier=bon.filter(a=>a.avoirAuto!==x.id);
   /* v167 : tableau sur une ligne par information : Déclaration | Avoir sur facture (✓ vert quand c'est pareil) */
   let pr=null,P=null;if(li){const lg=(x.lignes||[]).find(l=>{const q=avLigInfo(l);return q&&q.n===li.n})||{};P=lg.produits&&lg.produits.length>1?lg.produits:null;
@@ -3014,9 +3018,9 @@ function vAvoirsAuto(){const T=(S.avoirsAuto||[]),fns=[...new Set(T.map(x=>x.fou
   const decl=(a,raison,lie)=>lie?`<button class="avsf" data-avsf="${esc(a.id)}" title="Voir la déclaration et l'avoir">✓ ${esc(a.produit||"")}</button><div class="hist">${a.montant?eur2.format(a.montant)+" HT · ":""}${a.accMain&&a.statut==="accepte"?"Accepté dans déclaration":SLABEL[a.statut]||a.statut}</div>`
     :`<button class="avsf prop" data-avsf="${esc(a.id)}" title="Vérifier et valider">À valider : ${esc(a.produit||"")}</button><div class="hist">${a.montant?eur2.format(a.montant)+" HT · ":""}${esc(raison||"")}</div>`;
   const decade=x=>{const PR=facPourDecl(),lies=avLies(x).map(id=>S.avoirs.find(z=>z.id===id)).filter(Boolean),props=Object.entries(PR).filter(([id,p])=>p.x.id===x.id).map(([id,p])=>({a:S.avoirs.find(z=>z.id===id),raison:p.raison})).filter(p=>p.a);
-    const pris=new Set();const pour=i=>{const f=[refN(i.bl),refN(i.n)].filter(Boolean),ok=a=>f.includes(refN(a.facture));
+    const pris=new Set();const pour=i=>{const ok=a=>{const d=avLigDe(x,a);return!!d&&d.n===i.n}; /* v214 : même bon, sinon même montant qu'un produit de cet avoir */
       const L1=lies.filter(ok),P1=props.filter(p=>ok(p.a));L1.forEach(a=>pris.add(a.id));P1.forEach(p=>pris.add(p.a.id));
-      return L1.map(a=>decl(a,"",true)).join("")+P1.map(p=>decl(p.a,"même bon de livraison",false)).join("")||`<span class="hist">Aucune déclaration correspondante</span>`}; /* v165 : plus de liaison à la main (décision du gérant) */ /* v164 : sans déclaration, la liste pour relier à la main ; elle laisse la place à « À valider » dès qu'une déclaration correspond */
+      return L1.map(a=>decl(a,"",true)).join("")+P1.map(p=>decl(p.a,/produit de l'avoir|montant/.test(p.raison||"")?"même montant HT":"même bon de livraison",false)).join("")||`<span class="hist">Aucune déclaration correspondante</span>`}; /* v165 : plus de liaison à la main (décision du gérant) */ /* v164 : sans déclaration, la liste pour relier à la main ; elle laisse la place à « À valider » dès qu'une déclaration correspond */
     const items=(x.lignes||[]).map(l=>{const i=avLigInfo(l);return `<div class="it"><div class="num"><b>Avoir n° ${esc(i.n)}</b><span>du ${esc(i.date)}</span>${i.bl?`<span>BL ${esc(i.bl)}</span>`:""}</div><div>${(l.produits&&l.produits.length>1?l.produits:[{code:i.code,lib:i.lib,ht:null}]).map((q,k,A)=>`<div style="${A.length>1?"margin-bottom:3px":""}">${esc(q.lib)}${A.length>1&&q.ht!=null?` <span class="hist" style="display:inline">· ${eur2.format(q.ht)}</span>`:""}${A.length<2&&q.code?`<div class="hist">${esc(q.code)}</div>`:""}</div>`).join("")}</div><div class="mt">${i.ht!=null?eur2.format(i.ht)+" HT":""}</div><div class="dc">${pour(i)}</div></div>`}).join("");
     const reste=lies.filter(a=>!pris.has(a.id)).map(a=>decl(a,"",true)).join("")+props.filter(p=>!pris.has(p.a.id)).map(p=>decl(p.a,p.raison,false)).join("");
     return `<div class="avdl">${items}${reste?`<div class="it"><div class="num"><b>Autres</b></div><div></div><div></div><div class="dc">${reste}</div></div>`:""}</div>`};
