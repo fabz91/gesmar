@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="210">
+<meta name="gm-version" content="211">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -521,7 +521,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=210;
+const APP_VERSION=211;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1711,6 +1711,16 @@ const FAC=(()=>{
     if(segs.some(s=>nk(s)==="DIAPAR"))return"DIAPAR";
     return segs.length?segs[segs.length-1].trim():""}
   function annee(rel){const s=String(rel).split(/[\\/]/).find(x=>/^20\d\d$/.test(x.trim()));return s?+s:null}
+  /* v211 : seules les factures du dossier FOURNISSEURS de la comptable (un sous-dossier par fournisseur) et de DIAPAR sont de la marchandise.
+     Tout le reste du cloud (VEHICULES, REDEVANCES, CONTRATS, PRESTATAIRES, FACTURES DIVERSES…) n'est plus lu : avant, un PDF rangé par ex. dans
+     VEHICULES\LAVAGE créait une colonne « LAVAGE » dans la saisie. Un dossier de mois (NOVEMBRE…) n'est jamais un fournisseur.
+     base = fin du chemin du dossier choisi (si on a choisi directement …\FOURNISSEURS ou …\DIAPAR). PDF reçus par mail (@mail/) : toujours rangés sous FOURNISSEURS ou DIAPAR. */
+  const MOIS_NK=["JANVIER","FEVRIER","MARS","AVRIL","MAI","JUIN","JUILLET","AOUT","SEPTEMBRE","OCTOBRE","NOVEMBRE","DECEMBRE"];
+  const estMois=d=>{const k=nk(d).replace(/\d+/g,"");return MOIS_NK.includes(k)};
+  function marchandise(rel,base){const segs=String(rel).split(/[\\/]/).slice(0,-1);if(segs[0]==="@mail")return true;
+    const all=String(base||"").split(/[\\/]/).filter(Boolean).slice(-1).concat(segs),i=all.findIndex(x=>nk(x)==="FOURNISSEURS");
+    if(i>=0)return!!(all[i+1]&&!estMois(all[i+1]));
+    return all.some(x=>nk(x)==="DIAPAR")}
   function magasin(T){const U=T.toUpperCase();if(/CLAMART/.test(U))return"clamart";if(/BRETTEN|BRETAGNE|LONGJUMEAU|BREDIS/.test(U))return"bredis";return null}
   // Tous les montants suivis de EUR (DIAPAR) : « 6642,45 EUR », « 547,41-EUR », « 14,00CREUR »
   function eurs(T){const o=[];const re=/(\d{1,3}(?:[ \u00a0]\d{3})+|\d+),(\d\d)\s*(-|CR)?\s*EUR/g;let m;while((m=re.exec(T)))o.push({v:num(m[1]+","+m[2]),neg:!!m[3]});return o}
@@ -1830,7 +1840,7 @@ const FAC=(()=>{
       const fo=T.match(/Fact\.?\s*origine\s*:?\s*([0-9A-Z]{4,})/i)||T.match(/issu\s+de\s+la\s+facture\s*:?\s*(\d{4,})/i)||T.match(/BDL\s*N\S*\s*(\d{4,})/i);if(fo)r.factureOrigine=fo[1]}
     if(r.type==="avoir")r.avoirs=[{code:"",libelle:"",ht:null,ttc:Math.abs(r.total||0),codes:base.texte?[...new Set((T.match(/\b\d{6,13}\b/g)||[]))].slice(0,30):[]}];
     return r}
-  return{avoirsDiapar,nk,num,lignes,nomInfo,ignorer,copieDe,dossier,annee,magasin,analyser,contient,triple,eurs,parBL,repartir}
+  return{avoirsDiapar,nk,num,lignes,nomInfo,ignorer,copieDe,dossier,annee,marchandise,estMois,magasin,analyser,contient,triple,eurs,parBL,repartir}
 })();
 
 /* ---------- v86 : bouton « Factures » (lecture des PDF du dossier OneDrive) ----------
@@ -1937,6 +1947,7 @@ async function facScan(silent){
     if(L.err){S.fac.etat="absent";S.fac.root=L.root;return}
     S.fac.root=L.root;S.fac.rels={};L.files.forEach(f=>{S.fac.rels[facKey(f.rel)]=f.rel});FAC_DOCS=null;const dep=facDepart();if(!dep){S.fac.etat="nodepart";return}
     try{await facSyncFourn(L.files,L.dirs)}catch(e){console.error(e)}
+    try{await facNettoyer(L)}catch(e){console.error(e)} // v211
     const reg=S.facImp||{},C=facCache(),files=L.files,noms=new Set(files.map(f=>f.rel.toLowerCase()));
     const an=new Date().getFullYear();S.fac.annees=[...new Set(files.map(f=>FAC.annee(f.rel)).filter(Boolean))].sort();
     S.fac.sansAnnee=new Date().getMonth()<=1&&S.fac.annees.length&&!S.fac.annees.includes(an)?an:null;
@@ -1945,6 +1956,7 @@ async function facScan(silent){
     const tailleCompta=new Set(files.filter(f=>!f.rel.startsWith("@mail/")).map(f=>FAC.nk(FAC.dossier(f.rel))+"|"+f.size));
     const mailImp=new Set(files.filter(f=>f.rel.startsWith("@mail/")&&reg[facKey(f.rel)]).map(f=>FAC.nk(FAC.dossier(f.rel))+"|"+f.size));
     for(const f of files){const k=facKey(f.rel);if(reg[k])continue;
+      if(!FAC.marchandise(f.rel,L.root))continue; // v211 : hors FOURNISSEURS / DIAPAR (véhicules, redevances, contrats…) : pas de la marchandise, pas lu
       if(f.rel.startsWith("@mail/")&&tailleCompta.has(FAC.nk(FAC.dossier(f.rel))+"|"+f.size)){ecartes.push({rel:f.rel,raison:"Reçu par mail : même PDF que celui de la comptable"});continue}
       // v180 : et dans l'autre sens : PDF de la comptable identique à un PDF reçu par mail DÉJÀ importé (arrivé avant elle) : pas importé une 2e fois
       if(!f.rel.startsWith("@mail/")&&mailImp.has(FAC.nk(FAC.dossier(f.rel))+"|"+f.size)){ecartes.push({rel:f.rel,raison:"Déjà importée (reçue par mail avant la comptable)"});continue}
@@ -2098,11 +2110,11 @@ async function facSyncFourn(files,dirs){if(!S.store||facDossierMag()!==S.store||
   const dos={};
   for(const f of files){const segs=String(f.rel).split(/[\\/]/),i=segs.findIndex(x=>FAC.nk(x)==="FOURNISSEURS");if(i<0||segs.length<i+3)continue;
     const a=FAC.annee(f.rel);if(a&&a<an)continue;if(!/\.pdf$/i.test(f.rel))continue;
-    const d=segs[i+1].trim(),k=FAC.nk(d);if(!k||k==="DIAPAR"||k==="FOURNISSEURS"||/^20\d\d$/.test(d))continue;
+    const d=segs[i+1].trim(),k=FAC.nk(d);if(!k||k==="DIAPAR"||k==="FOURNISSEURS"||/^20\d\d$/.test(d)||FAC.estMois(d))continue;
     const o=dos[k]||(dos[k]={nom:d,t:0});if(f.mtime>o.t){o.t=f.mtime;o.nom=d}}
   // v137 : dossier fournisseur encore vide (programme PC 1.3.0, qui liste aussi les dossiers) : le fournisseur est créé quand même, actif
   for(const g of (dirs||[])){const segs=String(g.rel).split(/[\\/]/),i=segs.findIndex(x=>FAC.nk(x)==="FOURNISSEURS");if(i<0||segs.length!==i+2)continue;
-    const a=FAC.annee(g.rel);if(a&&a<an)continue;const d=segs[i+1].trim(),k=FAC.nk(d);if(!k||k==="DIAPAR"||k==="FOURNISSEURS"||/^20\d\d$/.test(d))continue;
+    const a=FAC.annee(g.rel);if(a&&a<an)continue;const d=segs[i+1].trim(),k=FAC.nk(d);if(!k||k==="DIAPAR"||k==="FOURNISSEURS"||/^20\d\d$/.test(d)||FAC.estMois(d))continue;
     if(!dos[k])dos[k]={nom:d,t:g.mtime||0}}
   const liens=Object.assign({},(S.facReg&&S.facReg.liens)||{});let chg=false;const parF={};
   for(const[k,o]of Object.entries(dos)){let fid=facFid(o.nom);
@@ -2116,6 +2128,62 @@ async function facSyncFourn(files,dirs){if(!S.store||facDossierMag()!==S.store||
     await fUpdate(fid,{nom:want});f.nom=want}
   if(chg){const ref=S.db.doc(P("reglages/factures"));if(S.facReg)await ref.update({liens});else await ref.set({depart:dep,liens});S.facReg=Object.assign({},S.facReg||{},{liens})}}
 // v124 : une seule fois par avoir : les avoirs séparés déjà écrits en négatif dans la saisie (v86 à v123) en sont retirés
+/* v211 : nettoyage, une seule fois par magasin (marque net211 dans reglages/factures), de ce que la lecture de TOUT le cloud de la comptable
+   avait importé hors du dossier FOURNISSEURS (ex. CLAMART : NOVEMBRE, AD CARROSSERIE, BIP & GO, LAVAGE ; BREDIS : NOVEMBRE, NJ, PICKUP, LAVAGE).
+   - factures importées depuis un PDF hors FOURNISSEURS / DIAPAR : retirées de la saisie (montant enlevé de sa case) et de la liste des factures ;
+   - fournisseur qui n'existe que par ces factures (pas de dossier chez la comptable, aucun autre montant, aucune déclaration) : colonne vidée
+     dans tous les mois, retirée des colonnes affichées, avoirs lus supprimés, fiche fournisseur supprimée. Un fournisseur qui a d'autres montants est gardé. */
+let FAC_NET=false;
+async function facNettoyer(L){
+  if(FAC_NET||!S.db||!S.store||!S.facReg||S.facReg.net211||facDossierMag()!==S.store||!S.facImp||!S.fourn.length)return;FAC_NET=true;
+  try{try{if(typeof SYNC!=="undefined"&&SYNC.poll)await SYNC.poll()}catch(_){}
+    const nk=FAC.nk,tail=String(L.root||"").split(/[\\/]/).filter(Boolean).slice(-1),dossiers=new Set();
+    for(const g of (L.dirs||[])){const all=tail.concat(String(g.rel).split(/[\\/]/)),i=all.findIndex(x=>nk(x)==="FOURNISSEURS");if(i>=0&&all[i+1]&&!FAC.estMois(all[i+1]))dossiers.add(nk(all[i+1]))}
+    for(const f of (L.files||[])){const all=tail.concat(String(f.rel).split(/[\\/]/).slice(0,-1)),i=all.findIndex(x=>nk(x)==="FOURNISSEURS");if(i>=0&&all[i+1]&&!FAC.estMois(all[i+1]))dossiers.add(nk(all[i+1]))}
+    const rels=(S.fac&&S.fac.rels)||{},relDe=(k,x)=>x.r||rels[k]||"";
+    const mauvaises=Object.entries(S.facImp).filter(([k,x])=>x&&relDe(k,x)&&!FAC.marchandise(relDe(k,x),L.root));
+    if(!mauvaises.length){await S.db.doc(P("reglages/factures")).update({net211:true});S.facReg.net211=true;return}
+    const bonnes=Object.entries(S.facImp).filter(([k,x])=>x&&x.s==="i"&&!mauvaises.some(([m])=>m===k));
+    const liens=Object.assign({},S.facReg.liens||{});
+    // cases de la saisie écrites par les mauvaises factures
+    const couvert=new Set();mauvaises.forEach(([k,x])=>{if(x.s==="i"&&!x.dj)(x.j||[]).forEach(c=>couvert.add(c))});
+    const cases=fid=>{const o=[];for(const[key,d]of Object.entries(S.mois))if(/^\d{4}-\d{2}$/.test(key)&&d&&d.jours)for(const[j,v]of Object.entries(d.jours)){const a=v&&v.achats&&v.achats[fid];if(a)o.push(key+"-"+j+"|"+fid)}return o};
+    const aSupprimer=new Set();
+    for(const fid of new Set(mauvaises.map(([k,x])=>x.f).filter(Boolean))){const f=S.fourn.find(x=>x.id===fid);
+      if(!f||fid==="diapar"||isRayon(f)||isParent(f))continue;
+      if(dossiers.has(nk(f.nom))||Object.entries(liens).some(([k,v])=>v===fid&&dossiers.has(k)))continue; // vrai fournisseur de la comptable
+      if(bonnes.some(([k,x])=>x.f===fid))continue;
+      if((S.avoirs||[]).some(a=>a.fournisseur===fid))continue;
+      if(cases(fid).some(c=>!couvert.has(c)))continue; // d'autres montants (tapés à la main…) : on garde le fournisseur
+      aSupprimer.add(fid)}
+    // corrections de la saisie, par mois
+    const patchs={};const put=(date,col,v)=>{const key=date.slice(0,7),d=date.slice(8,10),P_=patchs[key]=patchs[key]||{};(P_[d]=P_[d]||{achats:{}}).achats[col]=v};
+    for(const fid of aSupprimer)for(const c of cases(fid)){const[dt]=c.split("|");put(dt,fid,null)}
+    let nRet=0,nVerif=0;const gardees=new Set();
+    for(const[k,x]of mauvaises){if(x.s!=="i"||x.dj||aSupprimer.has(x.f))continue;const J=x.j||[];if(!J.length)continue;
+      if(J.length!==1){nVerif++;gardees.add(k);continue} // montant réparti sur plusieurs jours : on ne sait pas quoi enlever de chaque case
+      const[dt,col]=J[0].split("|"),doc=S.mois[dt.slice(0,7)],jr=doc&&doc.jours&&doc.jours[dt.slice(8,10)],cur=(jr&&jr.achats&&jr.achats[col])||0,v=Math.round((cur-(x.m||0))*100)/100;
+      put(dt,col,Math.abs(v)<0.005?null:v);nRet++}
+    for(const[key,p]of Object.entries(patchs)){const doc=S.mois[key];if(!doc)continue;const up={jours:p};
+      if(Array.isArray(doc.colonnes)&&doc.colonnes.some(id=>aSupprimer.has(id)))up.colonnes=doc.colonnes.filter(id=>!aSupprimer.has(id));
+      await S.db.doc(P("mois/"+key)).update(up);
+      const JJ=doc.jours=doc.jours||{};for(const[d,v]of Object.entries(p)){const t=JJ[d]=JJ[d]||{};t.achats=Object.assign({},t.achats||{});for(const[c,m]of Object.entries(v.achats)){if(m==null)delete t.achats[c];else t.achats[c]=m}}
+      if(up.colonnes)doc.colonnes=up.colonnes}
+    // colonnes affichées des mois sans montant pour ces fournisseurs
+    for(const[key,d]of Object.entries(S.mois))if(/^\d{4}-\d{2}$/.test(key)&&d&&Array.isArray(d.colonnes)&&d.colonnes.some(id=>aSupprimer.has(id))){const c=d.colonnes.filter(id=>!aSupprimer.has(id));await S.db.doc(P("mois/"+key)).update({colonnes:c});d.colonnes=c}
+    // avoirs lus dans ces PDF ou chez ces fournisseurs
+    for(const a of (S.avoirsAuto||[]).slice())if(aSupprimer.has(a.fournisseur)||mauvaises.some(([k])=>k===a.id&&!gardees.has(k)))await S.db.doc(P("avoirsAuto/"+a.id)).delete();
+    // fiches des factures
+    for(const[k]of mauvaises)if(!gardees.has(k)){await S.db.doc(P("factures/"+k)).delete();delete S.facImp[k]}
+    const noms=[...aSupprimer].map(fName).join(", ");
+    // fournisseurs
+    for(const fid of aSupprimer){await S.db.doc(P("fournisseurs/"+fid)).delete();S.fourn=S.fourn.filter(f=>f.id!==fid)}
+    for(const[k,v]of Object.entries(liens))if(aSupprimer.has(v)||(!dossiers.has(k)&&k!=="DIAPAR"&&mauvaises.some(([m,x])=>x.f===v)))delete liens[k];
+    await S.db.doc(P("reglages/factures")).update({liens,net211:true});S.facReg=Object.assign({},S.facReg,{liens,net211:true});
+    const msg="Nettoyage : "+(aSupprimer.size?"colonne(s) supprimée(s), ce n'était pas de la marchandise : "+noms:"aucune colonne à supprimer")+(nRet?", "+nRet+" montant(s) retiré(s) d'autres colonnes":"")+(nVerif?", "+nVerif+" facture(s) à vérifier à la main":"");
+    S.fac.dernierImport={le:new Date().toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),msg};
+    toast(msg,8000);render()}
+  catch(e){console.error(e);FAC_NET=false}}
 let FAC_AVMIG=false;
 async function facAvMigrer(){if(FAC_AVMIG||!S.db||!S.store||!S.avoirsAuto||!S.facImp)return;FAC_AVMIG=true;let n=0;
   try{try{if(typeof SYNC!=="undefined"&&SYNC.poll)await SYNC.poll()}catch(_){}
