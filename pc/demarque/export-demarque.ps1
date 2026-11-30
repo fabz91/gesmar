@@ -213,6 +213,33 @@ try {
       $bilan += "$nomComplet $n articles"
     } catch { Log ('Articles : fichier complet non fait (' + $_.Exception.Message + ')') }
 
+    # d) 30/11 : fournisseur de chaque code-barres -> articles-fournisseurs-videor.json dans les donnees de GESTAT (colonne Fournisseur)
+    #    m = { code-barres : n° dans la liste f } ; le code-barres EAN13 est aussi mis sans son dernier chiffre (c'est ainsi qu'il apparait dans les ventes de la caisse)
+    try {
+      $ciG = @((Join-Path $env:APPDATA 'GES\GESTAT\donnees'), (Join-Path $env:APPDATA 'GESTAT\donnees')) | Where-Object { Test-Path $_ }
+      if (-not $ciG) { throw 'dossier des donnees de GESTAT introuvable' }
+      if (-not ((ColOk 'CODE_VENTE' 'ID_ART') -and (ColOk 'CODE_VENTE' 'EAN') -and (ColOk 'REFERFOU' 'ID_ART') -and (ColOk 'REFERFOU' 'ID_TIERS') -and (ColOk 'TIERS' 'ID_TIERS'))) { throw 'tables CODE_VENTE / REFERFOU / TIERS incompletes' }
+      $tl = PC 'TIERS' @('RAISOC', 'NOM')
+      $ordF = @()
+      if ((ColOk 'REFERENCEMENT' 'ID_ART') -and (ColOk 'REFERENCEMENT' 'ID_REFFOUR') -and (ColOk 'REFERFOU' 'ID_REFFOUR')) { $ordF += 'CASE WHEN f.ID_REFFOUR = (SELECT TOP 1 x.ID_REFFOUR FROM REFERENCEMENT x WHERE x.ID_ART = c.ID_ART ' + $oR + ') THEN 0 ELSE 1 END' }
+      if (ColOk 'REFERFOU' 'FLG_PRINCI') { $ordF += 'f.FLG_PRINCI DESC' }
+      $obF = if ($ordF) { 'ORDER BY ' + ($ordF -join ', ') } else { '' }
+      $TFo = Lire $cs ("SELECT LTRIM(RTRIM(CAST(c.EAN AS varchar(50)))) AS EAN, LTRIM(RTRIM(t.[$tl])) AS F FROM CODE_VENTE c OUTER APPLY (SELECT TOP 1 f.ID_TIERS FROM REFERFOU f WHERE f.ID_ART = c.ID_ART $obF) rf JOIN TIERS t ON t.ID_TIERS = rf.ID_TIERS")
+      $fl = New-Object System.Collections.ArrayList; $fi = @{}; $sbm = New-Object System.Text.StringBuilder; $nm = 0; $vu = @{}
+      foreach ($r in $TFo.Rows) {
+        $e = ([string]$r.EAN) -replace '\s', ''; $fn = [string]$r.F
+        if (-not $e -or -not $fn -or $e -notmatch '^\d+$') { continue }
+        if (-not $fi.ContainsKey($fn)) { $fi[$fn] = $fl.Count; [void]$fl.Add($fn) }
+        $ks = @($e); if ($e.Length -ge 8) { $ks += $e.Substring(0, $e.Length - 1) }
+        foreach ($k in $ks) { if ($vu.ContainsKey($k)) { continue }; $vu[$k] = 1; if ($nm) { [void]$sbm.Append(',') }; [void]$sbm.Append('"' + $k + '":' + $fi[$fn]); $nm++ }
+      }
+      $fj = ($fl | ForEach-Object { '"' + ($_.Replace('\', '\\').Replace('"', '\"')) + '"' }) -join ','
+      $jsF = '{"v":1,"quand":"' + (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss') + '","base":"' + $db + '","mag":"' + $mag + '","f":[' + $fj + '],"m":{' + $sbm.ToString() + '}}'
+      $u8 = New-Object System.Text.UTF8Encoding($false)
+      foreach ($d in $ciG) { $f = Join-Path $d 'articles-fournisseurs-videor.json'; [IO.File]::WriteAllText($f + '.tmp', $jsF, $u8); Move-Item -Force ($f + '.tmp') $f }
+      $bilan += "fournisseurs GESTAT $nm codes ($($fl.Count) fournisseurs)"
+    } catch { Log ('Articles : fournisseurs pour GESTAT non faits (' + $_.Exception.Message + ')') }
+
     [IO.File]::WriteAllText($repere, ((Get-Date).ToString('dd/MM/yyyy HH:mm') + "`r`n" + ($bilan -join "`r`n")), $bom)
     Log ('Articles OK en ' + [int]((Get-Date) - $t0).TotalSeconds + ' s : ' + ($bilan -join ', '))
     }

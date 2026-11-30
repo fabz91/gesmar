@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="216">
+<meta name="gm-version" content="217">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -1494,10 +1494,11 @@ if(window.api&&typeof window.api.load==="function"){setTimeout(demAuto,30000);se
 const flN=c=>String(c==null?"":c).trim().replace(/^0+(?=\d{8})/,""); // même nettoyage que les codes des ventes (vtParse)
 function flAuto(){if(!PC||!S.db||!S.store)return;let t=null;try{t=window.api.load("fruits-legumes-videor")}catch(e){return}if(!t)return;
   let o;try{o=JSON.parse(t)}catch(e){return}if(!o||!o.quand||!Array.isArray(o.articles)||(o.mag&&o.mag!==S.store))return;
-  if(S.flArt&&S.flArt.quand===o.quand)return;
-  const k=new Set();(o.codes||[]).concat(o.eans||[]).forEach(c=>{const n=flN(c);if(n){k.add(n);k.add(n.replace(/^0+(?=\d)/,""))}});
+  if(S.flArt&&S.flArt.quand===o.quand&&S.flArt.v===2)return;
+  const k=new Set(),ad=c=>{const n=flN(c);if(n){k.add(n);k.add(n.replace(/^0+(?=\d)/,""))}};
+  (o.codes||[]).forEach(ad);(o.eans||[]).forEach(e=>{e=String(e).trim();ad(e);if(/^\d{8,}$/.test(e))ad(e.slice(0,-1))}); // v217 : dans les ventes de la caisse, le code-barres EAN13 n'a pas son dernier chiffre
   if(!k.size)return;
-  const d={quand:o.quand,mag:o.mag||S.store,fournisseur:o.fournisseur||"",nb:o.nb||o.articles.length,k:[...k]};
+  const d={v:2,quand:o.quand,mag:o.mag||S.store,fournisseur:o.fournisseur||"",nb:o.nb||o.articles.length,k:[...k]};
   S.db.doc(P("reglages/fl")).set(d).then(()=>{S.flArt=d;render()},e=>console.error(e))}
 if(window.api&&typeof window.api.load==="function"){setTimeout(flAuto,35000);setInterval(flAuto,10*60000)}
 async function addDemarque(){
