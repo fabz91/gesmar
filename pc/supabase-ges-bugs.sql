@@ -17,6 +17,7 @@ create table if not exists public.ges_bugs (
   mini     text,                 -- petite image pour la liste
   statut   text not null default 'ouvert' check (statut in ('ouvert','resolu')),
   resolu   timestamptz,
+  ouvrir   timestamptz,          -- « aller à la page du problème » demandé depuis un autre logiciel
   constraint ges_bugs_taille check (coalesce(length(image),0) < 4000000 and coalesce(length(mini),0) < 200000 and coalesce(length(message),0) < 5000)
 );
 create index if not exists ges_bugs_statut on public.ges_bugs (statut, cree desc);
@@ -35,3 +36,6 @@ create policy "ges_bugs supprimer" on public.ges_bugs for delete to authenticate
 
 grant insert on public.ges_bugs to anon;
 grant select, insert, update, delete on public.ges_bugs to authenticated;
+
+-- 03/12 : colonne ajoutée après coup (sans effet si elle existe déjà)
+alter table public.ges_bugs add column if not exists ouvrir timestamptz;
