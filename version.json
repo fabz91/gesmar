@@ -1,1 +1,1 @@
-{"version": 219, "note": "Marge fruits et légumes : « Ventes » au lieu de « Ventes fournisseur 2 »"}
+{"version": 220, "note": "Avoirs : détection par le libellé plus sûre (nom du produit + prix proche ; jamais pour DIAPAR)"}

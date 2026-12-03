@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="219">
+<meta name="gm-version" content="220">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -521,7 +521,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=215;
+const APP_VERSION=220;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2377,8 +2377,20 @@ const avLigDe=(x,a)=>{const f=refN(a&&a.facture),L=(x.lignes||[]);
    (ex. CLAMART : déclaration BANANE P20 du 05/11 à 21,28 €, avoir Saint Prim n° 383533 BANANE P20 RUP du 16/11 à 23,87 €) */
 const avTok=t=>new Set(String(t||"").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").split(/[^A-Z0-9]+/).filter(w=>/[A-Z]/.test(w)&&(w.length>=4||(/\d/.test(w)&&w.length>=2))&&!["SACHET","VRAC","COLIS","BARQUETTE","FRANCE","CAT1","PIECE"].includes(w)));
 const avLigLib=l=>[(avLigInfo(l)||{}).lib||l.libelle||""].concat((l.produits||[]).map(q=>q.lib||"")).join(" ");
-function avMotLig(L,a){const mw=avTok(a&&a.produit);if(!mw.size)return null;let best=null;
-  for(const l of (L||[])){const lw=avTok(avLigLib(l)),c=[...mw].filter(w=>lw.has(w));if(c.length&&(!best||c.length>best.c.length))best={l,c}}return best}
+/* v220 : règle plus sûre (cas réel BREDIS 03/12 : déclaration VIEUX PAPES ROUGE BIB proposée avec l'avoir BADOIT ROUGE 1 LITRE, seul mot commun « ROUGE ») :
+   - le NOM du produit déclaré (son 1er mot : VIEUX, BANANE, THYM…) doit se retrouver dans le libellé d'UN produit de l'avoir ;
+   - les mots communs qui ne sont pas des noms de produit (couleurs, contenants, unités…) ne suffisent jamais ;
+   - si la déclaration a un montant, celui du produit de l'avoir doit être proche : entre la moitié et 1,5 fois (BANANE : 21,28 déclaré, 23,87 sur l'avoir → OK ; BADOIT 3,62 ou 210,62 pour 26,24 → non).
+   Pour DIAPAR, pas de rapprochement par le libellé du tout (voir facCandidats) : le code à 6 chiffres est toujours sur l'avoir. */
+const AV_MOTS_VIDES=new Set(["ROUGE","ROUGES","BLANC","BLANCS","BLANCHE","BLANCHES","ROSE","ROSES","VERT","VERTS","VERTE","VERTES","JAUNE","JAUNES","NOIR","NOIRS","NOIRE","NOIRES","ORANGE",
+  "LITRE","LITRES","BOUTEILLE","BOUTEILLES","BOITE","BOITES","PACK","LOT","LOTS","SACHET","SACHETS","FILET","BARQUETTE","BARQUETTES","PLATEAU","CAISSE","COLIS","CARTON","VRAC","PIECE","PIECES",
+  "EXTRA","CLASSIQUE","NATURE","ORIGINAL","FRANCE","FRA","ESPAGNE","ESP","MAROC","ITALIE","CAT1","CAT2","GRAND","GRANDE","PETIT","PETITE","MOYEN","FAMILIAL","FAMILIALE","PROMO","OFFRE"]);
+function avMotLig(L,a){const mw=[...avTok(a&&a.produit)].filter(w=>!AV_MOTS_VIDES.has(w));if(!mw.length)return null;const nom=mw[0],m=a&&+a.montant;let best=null;
+  for(const l of (L||[])){const li=avLigInfo(l),P=(l.produits&&l.produits.length>1)?l.produits.map(q=>({lib:q.lib||"",ht:q.ht})):[{lib:(li&&li.lib)||l.libelle||"",ht:l.ht}];
+    for(const q of P){const lw=avTok(q.lib);if(!lw.has(nom))continue;
+      if(m&&q.ht!=null&&(q.ht<m*0.5||q.ht>m*1.5))continue;
+      const c=mw.filter(w=>lw.has(w));if(!best||c.length>best.c.length)best={l,c,q}}}
+  return best}
 // mots du produit (4 lettres et plus) communs avec les produits de l'avoir
 const avMots=t=>new Set(String(t||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/[^A-Z]+/).filter(w=>w.length>=4));
 const facFournAv=id=>id==="diapar"?["diapar","epicerie","aa","frais"]:[id];
@@ -2402,7 +2414,7 @@ function facCandidats(x){const codes=new Set([...(x.lignes||[]).map(a=>String(a.
       else if(pq){sc=10;raison="même montant HT qu'un produit de l'avoir ("+(pq.lib||"")+" · "+eur2.format(ht)+")"}
       else if(!(x.lignes||[]).length&&Math.abs(ht*avTva(a)-x.total)<=Math.max(0.05,x.total*0.01)){sc=5;raison="montant proche ("+eur2.format(x.total)+" TTC)"}}
     let motLibre=false,parMot=false;
-    if(!sc&&a.date&&x.date&&(Date.parse(x.date)-Date.parse(a.date))<=45*864e5){const w=avMotLig(x.lignes,a);
+    if(!sc&&!facFournAv("diapar").includes(x.fournisseur)&&a.date&&x.date&&(Date.parse(x.date)-Date.parse(a.date))<=45*864e5){ /* v220 : jamais par le libellé chez DIAPAR (code à 6 chiffres) */const w=avMotLig(x.lignes,a);
       if(w){const li=avLigInfo(w.l),pris=li&&LIES.some(id=>{const d=S.avoirs.find(z=>z.id===id);const q=d&&avLigDe(x,d);return q&&q.n===li.n});
         if(!pris){sc=3+Math.min(w.c.length,3)+(45-(Date.parse(x.date)-Date.parse(a.date))/864e5)/100; /* à égalité : l'avoir le plus proche de la déclaration */parMot=true;motLibre=!!li;raison="même produit ("+w.c.join(" ")+")"+(a.montant?", montant différent ("+eur2.format(a.montant)+" déclaré)":"")}}}
     if(sc&&!parMot){const mw=avMots(a.produit),lw=avMots((x.lignes||[]).map(l=>l.libelle+" "+(l.produits||[]).map(q=>q.lib).join(" ")).join(" "));if([...mw].some(w=>lw.has(w))){sc+=1;raison+=", même produit"}}
