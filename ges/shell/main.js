@@ -7,7 +7,7 @@
 // - un clic sur l'icône du logiciel (en haut à gauche) ouvre le choix du logiciel ;
 // - fermer la fenêtre (croix) la range dans la petite icône : les lectures automatiques continuent
 //   (factures de GESMAR, caisse Casio de GESTAT…). « Quitter GES » dans le menu de la petite icône arrête tout.
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, session, shell, desktopCapturer, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -143,6 +143,22 @@ ipcMain.on('ges:apps', (e) => {
   e.returnValue = { courant: moi, apps: APPS.map(a => ({ id: a.id, nom: a.nom, suffixe: a.suffixe, desc: a.desc, admin: !!a.admin, icone: pathToFileURL(path.join(ROOT, 'apps', a.id, 'icon.png')).href })) };
 });
 ipcMain.on('ges:montrer', (e, id) => { if (parId[id]) montrer(id); });
+
+// ---------- Report Bug (03/12/2026) : vraie capture de l'écran de l'ordinateur ----------
+// Demandée par la page (bouton Report Bug en haut à droite). Écran où se trouve la fenêtre GES, en JPEG.
+ipcMain.handle('ges:ecran', async (e) => {
+  try {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    const d = w ? screen.getDisplayMatching(w.getBounds()) : screen.getPrimaryDisplay();
+    const taille = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+    const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: taille });
+    const s = srcs.find(x => String(x.display_id) === String(d.id)) || srcs[0];
+    if (!s || s.thumbnail.isEmpty()) return null;
+    let img = s.thumbnail;
+    if (img.getSize().width > 2400) img = img.resize({ width: 2400, quality: 'best' });
+    return 'data:image/jpeg;base64,' + img.toJPEG(88).toString('base64');
+  } catch (err) { console.error('ges:ecran', err); return null; }
+});
 
 // ---------- petite icône ----------
 function menuTray() {

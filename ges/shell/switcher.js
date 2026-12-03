@@ -3,6 +3,8 @@
 // Un clic sur l'icône du logiciel (en haut à gauche, à côté du nom) ouvre une petite fenêtre :
 // GESMAR, GESTIME, GESTAT, puis, à part et en bas, GESCOUNT marqué « Admin ».
 module.exports = function (ipc) {
+  // Report Bug : la page peut demander une vraie capture de l'écran de l'ordinateur (GES 1.0.9)
+  try { require('electron').contextBridge.exposeInMainWorld('gesEcran', () => ipc.invoke('ges:ecran')); } catch (e) {}
   const SEL = 'header.top .appico, .top .brand .bi, header .brand .bi';
   let infos = null;
   function lireInfos() { if (!infos) { try { infos = ipc.sendSync('ges:apps'); } catch (e) { infos = { courant: '', apps: [] }; } } return infos; }

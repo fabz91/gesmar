@@ -1,7 +1,7 @@
 {
   "name": "ges",
   "productName": "GES",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "GES - GESMAR, GESTIME, GESTAT et GESCOUNT dans un seul programme",
   "author": "fabz91",
   "main": "main.js",
