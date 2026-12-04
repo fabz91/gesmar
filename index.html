@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="225">
+<meta name="gm-version" content="226">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -522,7 +522,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=225;
+const APP_VERSION=226;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1088,7 +1088,7 @@ function vSaisie(){
   // v46 : nom sur toute la largeur ; au-dessus : ‹ (vers la gauche), ✕ (retirer), › (vers la droite) — v50 : rien pour Épicerie, A/A, Frais (fixes)
   const nameCell=(f,del,ri)=>{if(!S.fourn.find(x=>x.id===f.id))return esc(f.nom);const n=esc(f.nom),first=ri===0,last=ri===runs.length-1;
     const mv=(d,lab,dis)=>`<button class="fmv" data-mv="${esc(f.id)}" data-dir="${d}" ${dis?"disabled":""} title="${lab}" aria-label="${lab}">${d<0?"‹":"›"}</button>`;
-    return `<div class="fhead">${!del?`<div class="fctl fctl-ph" aria-hidden="true"></div>`:`<div class="fctl">${mv(-1,"Déplacer "+n+" vers la gauche",first)}${del?`<button class="fx" data-hidecol="${esc(f.id)}" title="Retirer ${n} de la saisie" aria-label="Retirer ${n} de la saisie">✕</button>`:""}${mv(1,"Déplacer "+n+" vers la droite",last)}</div>`}<input id="rn-${esc(f.id)}" class="fname" data-rn="${esc(f.id)}" value="${n}" readonly tabindex="-1" aria-label="Nom du fournisseur" title="${n} (le nom se change dans l'onglet Fournisseurs)"></div>`};
+    return `<div class="fhead">${!del?`<div class="fctl fctl-ph" aria-hidden="true"></div>`:`<div class="fctl">${mv(-1,"Déplacer "+n+" vers la gauche",first)}${mv(1,"Déplacer "+n+" vers la droite",last)}</div>`}<input id="rn-${esc(f.id)}" class="fname" data-rn="${esc(f.id)}" value="${n}" readonly tabindex="-1" aria-label="Nom du fournisseur" title="${n} (le nom se change dans l'onglet Fournisseurs)"></div>`};
   const head1=`<tr><th class="day"${rs}>Jour</th><th${rs}>CA TTC</th>${hasN1?`<th${rs}>CA N-1</th>`:""}${runs.map((r,ri)=>r.groupe?r.mem.map(f=>`<th class="fray">${nameCell(f,false,ri)}</th>`).join(""):`<th class="fcol">${nameCell(r.mem[0],true,ri)}</th>`).join("")}<th${rs}>Total achats</th></tr>`;
   const head2="";
   const hidAmt=retirees.map(f=>[f,st.par[f.id]||0]);
