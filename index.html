@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="226">
+<meta name="gm-version" content="227">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -522,7 +522,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=226;
+const APP_VERSION=227;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1724,6 +1724,7 @@ const FAC=(()=>{
   // Dossier du fournisseur : le dossier qui suit FOURNISSEURS (ou DIAPAR)
   function dossier(rel){const segs=String(rel).split(/[\\/]/).slice(0,-1);
     const i=segs.findIndex(s=>nk(s)==="FOURNISSEURS");if(i>=0&&segs[i+1])return segs[i+1].trim();
+    if(i>=0&&i===segs.length-1)return""; // v227 : PDF posé directement dans FOURNISSEURS (sans dossier de fournisseur) : pas de fournisseur « FOURNISSEURS »
     if(segs.some(s=>nk(s)==="DIAPAR"))return"DIAPAR";
     return segs.length?segs[segs.length-1].trim():""}
   function annee(rel){const s=String(rel).split(/[\\/]/).find(x=>/^20\d\d$/.test(x.trim()));return s?+s:null}
@@ -1733,7 +1734,8 @@ const FAC=(()=>{
      base = fin du chemin du dossier choisi (si on a choisi directement …\FOURNISSEURS ou …\DIAPAR). PDF reçus par mail (@mail/) : toujours rangés sous FOURNISSEURS ou DIAPAR. */
   const MOIS_NK=["JANVIER","FEVRIER","MARS","AVRIL","MAI","JUIN","JUILLET","AOUT","SEPTEMBRE","OCTOBRE","NOVEMBRE","DECEMBRE"];
   const estMois=d=>{const k=nk(d).replace(/\d+/g,"");return MOIS_NK.includes(k)};
-  function marchandise(rel,base){const segs=String(rel).split(/[\\/]/).slice(0,-1);if(segs[0]==="@mail")return true;
+  function marchandise(rel,base){const segs=String(rel).split(/[\\/]/).slice(0,-1);
+    if(segs[0]==="@mail"){const j=segs.findIndex(x=>nk(x)==="FOURNISSEURS");return j>=0?!!(segs[j+1]&&nk(segs[j+1])):segs.some(x=>nk(x)==="DIAPAR")} // v227 : un PDF reçu par mail doit être dans un dossier de fournisseur
     const all=String(base||"").split(/[\\/]/).filter(Boolean).slice(-1).concat(segs),i=all.findIndex(x=>nk(x)==="FOURNISSEURS");
     if(i>=0)return!!(all[i+1]&&!estMois(all[i+1]));
     return all.some(x=>nk(x)==="DIAPAR")}
@@ -1964,6 +1966,7 @@ async function facScan(silent){
     S.fac.root=L.root;S.fac.rels={};L.files.forEach(f=>{S.fac.rels[facKey(f.rel)]=f.rel});FAC_DOCS=null;const dep=facDepart();if(!dep){S.fac.etat="nodepart";return}
     try{await facSyncFourn(L.files,L.dirs)}catch(e){console.error(e)}
     try{await facNettoyer(L)}catch(e){console.error(e)} // v211
+    try{await facNettoyer227()}catch(e){console.error(e)} // v227
     const reg=S.facImp||{},C=facCache(),files=L.files,noms=new Set(files.map(f=>f.rel.toLowerCase()));
     const an=new Date().getFullYear();S.fac.annees=[...new Set(files.map(f=>FAC.annee(f.rel)).filter(Boolean))].sort();
     S.fac.sansAnnee=new Date().getMonth()<=1&&S.fac.annees.length&&!S.fac.annees.includes(an)?an:null;
@@ -1996,7 +1999,10 @@ async function facScan(silent){
       else{S.fac.prog="Lecture des factures : "+n+" / "+aLire.length;facRender();
         try{r=FAC.analyser(f.rel,await facItems(f.rel),mod)}catch(e){console.error(e);r=FAC.analyser(f.rel,[]);r.verif=["PDF illisible ("+(e&&e.message||"erreur")+")"].concat(r.verif||[])}
         delete r.texteBrut;C[f.rel]={size:f.size,mtime:f.mtime,r,sig,v:183}}
-      res.push(Object.assign({},r))}
+      const r2=Object.assign({},r);
+      // v227 : montant impossible (ex. avoir de 2 401 808 € lu chez CLAMART le 31/10) : jamais écrit tout seul, la facture va dans « Factures à traiter »
+      if(r2.total!=null&&Math.abs(r2.total)>(r2.type==="avoir"?FAC_MAX_AVOIR:FAC_MAX_FACT)){r2.verif=["Montant anormal ("+n2.format(r2.total)+" €) : vérifiez le PDF"].concat(r2.verif||[]);r2.montantLu=r2.total;r2.total=null}
+      res.push(r2)}
     facCacheSave();
     // doublons : même fournisseur, même date, même montant qu'une facture déjà importée ou déjà dans la liste
     const deja=new Set(Object.values(reg).filter(x=>x&&x.s==="i"&&x.id).map(x=>x.id)),vus=new Set(),liste=[];const deplaces=[];
@@ -2150,6 +2156,22 @@ async function facSyncFourn(files,dirs){if(!S.store||facDossierMag()!==S.store||
    - fournisseur qui n'existe que par ces factures (pas de dossier chez la comptable, aucun autre montant, aucune déclaration) : colonne vidée
      dans tous les mois, retirée des colonnes affichées, avoirs lus supprimés, fiche fournisseur supprimée. Un fournisseur qui a d'autres montants est gardé. */
 let FAC_NET=false;
+// v227 : garde-fous sur les montants lus dans les PDF
+const FAC_MAX_AVOIR=10000,FAC_MAX_FACT=60000;let FAC_NET227=false;
+// v227 : nettoyage une fois par magasin (marque net227) : avoirs lus avec un montant impossible ou chez un faux fournisseur « FOURNISSEURS »
+// → avoir supprimé, fiche de la facture marquée « ignorée » (plus relue), fournisseur « FOURNISSEURS » supprimé s'il ne sert à rien d'autre
+async function facNettoyer227(){if(FAC_NET227||!S.db||!S.store||!S.facReg||S.facReg.net227||!S.facImp||!S.fourn.length||S.avAutoOk!==S.store||S.avOk!==S.store)return;FAC_NET227=true;
+  try{const nk=FAC.nk,faux=new Set(S.fourn.filter(f=>nk(f.nom)==="FOURNISSEURS").map(f=>f.id));
+    const mauv=(S.avoirsAuto||[]).filter(a=>faux.has(a.fournisseur)||Math.abs(+a.total||0)>FAC_MAX_AVOIR);const noms=[];
+    for(const a of mauv){await S.db.doc(P("avoirsAuto/"+a.id)).delete();noms.push(fName(a.fournisseur)+" "+n2.format(+a.total||0)+" €");
+      const fx=S.facImp[a.id];if(fx)await S.db.doc(P("factures/"+a.id)).set({s:"x",n:fx.n||a.nom||"",le:todayISO(),pourquoi:"montant anormal / pas de fournisseur"})}
+    S.avoirsAuto=(S.avoirsAuto||[]).filter(a=>!mauv.includes(a));
+    const sert=fid=>Object.values(S.mois).some(d=>d&&d.jours&&Object.values(d.jours).some(j=>j&&j.achats&&j.achats[fid]))||(S.avoirs||[]).some(a=>a.fournisseur===fid)||(S.avoirsAuto||[]).some(a=>a.fournisseur===fid);
+    for(const fid of faux)if(!sert(fid)){await S.db.doc(P("fournisseurs/"+fid)).delete();S.fourn=S.fourn.filter(f=>f.id!==fid);
+      for(const[key,d]of Object.entries(S.mois))if(d&&Array.isArray(d.colonnes)&&d.colonnes.includes(fid)){const c=d.colonnes.filter(x=>x!==fid);await S.db.doc(P("mois/"+key)).update({colonnes:c});d.colonnes=c}}
+    await S.db.doc(P("reglages/factures")).update({net227:true});S.facReg=Object.assign({},S.facReg,{net227:true});
+    if(noms.length)toast("Avoirs anormaux supprimés : "+noms.join(", "),15000)}
+  catch(e){FAC_NET227=false;console.error(e)}}
 async function facNettoyer(L){
   if(FAC_NET||!S.db||!S.store||!S.facReg||S.facReg.net211||facDossierMag()!==S.store||!S.facImp||!S.fourn.length)return;FAC_NET=true;
   try{try{if(typeof SYNC!=="undefined"&&SYNC.poll)await SYNC.poll()}catch(_){}
@@ -3498,7 +3520,7 @@ function subscribeStore(){
   unsubs.push(db.collection(P("mois")).onSnapshot(s=>{S.mois={};s.docs.forEach(d=>S.mois[d.id]=d.data());schedule()},err));
   unsubs.push(db.doc(P("reglages/general")).onSnapshot(d=>{S.reglages=d.exists?d.data():null;schedule()},err));
   unsubs.push(db.collection(P("avoirs")).onSnapshot(s=>{S.avoirs=s.docs.map(d=>({id:d.id,...d.data()}));S.avOk=S.store;avNorm();schedule()},err));
-  unsubs.push(db.collection(P("avoirsAuto")).onSnapshot(s=>{S.avoirsAuto=s.docs.map(d=>({id:d.id,...d.data()}));schedule()},err)); // v86
+  unsubs.push(db.collection(P("avoirsAuto")).onSnapshot(s=>{S.avoirsAuto=s.docs.map(d=>({id:d.id,...d.data()}));S.avAutoOk=S.store;schedule()},err)); // v86
   unsubs.push(db.collection(P("factures")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.facImp=o},err));
   unsubs.push(db.doc(P("reglages/factures")).onSnapshot(d=>{S.facReg=d.exists?d.data():null},err));
   unsubs.push(db.doc(P("reglages/fl")).onSnapshot(d=>{S.flArt=d.exists?d.data():null;schedule()},err)); // v216 : articles du fournisseur n° 2 FRUITS ET LEGUMES (Videor)
