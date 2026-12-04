@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="223">
+<meta name="gm-version" content="224">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -522,7 +522,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=223;
+const APP_VERSION=224;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -3340,23 +3340,26 @@ function applyImportText(t){const aj=isAjout(t);if(aj){applyAjout(aj);return}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>applyImportText(r.result);r.readAsText(file)}
 function importPC(){window.api.importData().then(t=>{if(t){const aj=isAjout(t);if(aj){applyAjout(aj);return}S.importPending=[["__fichier__",t]];S.modalPanel="importpc";render()}}).catch(()=>toast("Import impossible"))}
 
-// ===== v223 : onglet EMBALLAGE (demande du gérant, 04/12/2026) =====
-// Bons de livraison DIAPAR (récépissés « RECEPISSE DE LIVRAISON », rangés par la comptable dans <année>\DIAPAR\BON DE LIVRAISON\<MOIS>,
-// nommés AAAAMMJJ-<client>-<chauffeur>-<n>.pdf) : palettes et thermos consignés sur facture (= ENTRÉES, payés à DIAPAR),
-// consignés dépotés (déconsignés automatiquement) + repris (= SORTIES, à rembourser par DIAPAR). Palette 10 €, thermo 300 €.
-// Vérifié sur le relevé DIAPAR du 07/09/2026 (BREDIS) : BL du 04/09 = 15 palettes + 3 thermos facturés = 1 050 € (Fac_Consig 110 + 940),
-// 1 dépotée + 14 reprises + 3 thermos repris = 1 050 € (ligne « Déconsigne »).
-// Relevés de factures DIAPAR « RCL » (Rel-fact-TA|RC-<client>-AAMMJJ-RLCxxxxx.pdf, dossier BANQUE POPULAIRE : seulement sur le PC de la comptable) :
-// consignes facturées (Fac_Consig) et déconsigne remboursée (lignes « Déconsigne »).
-// Lus sur chaque PC qui a ces dossiers ; résultats rangés dans magasins/<mag>/emballages/<nom du fichier> (synchronisés) : visibles partout.
-const EMB_PRIX={p:10,t:300},EMB_DEPUIS="2025-01-01";
+// ===== v223-v224 : onglet EMBALLAGE (demande du gérant, 04/12/2026) =====
+// Bons de livraison DIAPAR (récépissés « RECEPISSE DE LIVRAISON », <année>\DIAPAR\BON DE LIVRAISON\<MOIS>\AAAAMMJJ-<client>-<chauffeur>-<n>.pdf) :
+// ENTRÉES = palettes / thermos consignés sur facture ; SORTIES = consignés dépotés (déconsignés automatiquement) + repris. Palette 10 €, thermo 300 €.
+// v224 : relevés de factures DIAPAR « RCL » (<année>\BANQUE POPULAIRE\<MOIS>\<jour>\Rel-fact-TA-<client>-<n°>-RLCxxxxx.pdf, partagés par le gérant le 04/12).
+//   Le n° après le client n'est PAS une date (« 26085 ») : date du relevé = « RLCxxxxx au J/MM/AA » ; prélevé à l'échéance des lignes ; montant prélevé = « Solde débiteur EUR ».
+//   Chaque ligne a la DATE DE LIVRAISON : « Fac_Consig_<montant> » = consignes facturées, « Déconsigne … <crédit> » = remboursement.
+//   On compare donc JOUR DE LIVRAISON par jour : sorties du (des) bon(s) du jour ↔ déconsigne du (des) relevé(s) qui portent cette date
+//   (une déconsigne arrive parfois sur un relevé suivant : ex. 26/05/2026 = 950 € (RLC64778) + 130 € (RLC70885) = 1 080 €).
+//   Vérifié sur BREDIS 2026 (137 relevés, 136 BL) : déconsigne = sorties du BL tous les jours où on a les deux, sauf 12/06/2026 (1 300 € reçus deux fois,
+//   RLC69419 et RLC69671) et 12/05/2026 (−10 €). Consignes facturées : presque toujours 10 € de moins que le BL. Les relevés RC (centrale de paiement, autres fournisseurs) sont ignorés.
+// Lus sur chaque PC qui a ces dossiers ; résultats dans magasins/<mag>/emballages/<n° de BL ou RLC> (synchronisés) : visibles partout.
+const EMB_PRIX={p:10,t:300},EMB_DEPUIS="2025-01-01",EMB_RLC_V=2;
 const EMB_CLIENT={"31927":"bredis","33207":"clamart"};
 const EMB={busy:false,t:0,k:"",msg:"",rels:null};
 const embNz=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-// nom de fichier → {t:"bl"|"rlc", d, cli}
+const embR2=v=>Math.round(v*100)/100;
+// nom de fichier → {t:"bl"|"rlc", id, cli, d?}
 function embType(rel){const segs=String(rel).split("/"),nom=segs[segs.length-1];if(!/\.pdf$/i.test(nom)||/copie/i.test(nom))return null;
   const b=nom.replace(/\.pdf$/i,"").trim();let m;
-  if((m=b.match(/^Rel[-_ ]?fact[-_ ]?(TA|RC)[-_ ](\d{5})[-_ ](\d\d)(\d\d)(\d\d)[-_ ]?(RLC\d+)/i)))return{t:"rlc",id:b,cli:m[2],d:"20"+m[3]+"-"+m[4]+"-"+m[5],rlc:m[6].toUpperCase(),tr:m[1].toUpperCase()};
+  if((m=b.match(/^Rel[-_ ]?fact[-_ ]?(TA|RC)[-_ ](\d{5})[-_ ]\d+[-_ ]?(RLC\d+)/i)))return m[1].toUpperCase()==="TA"?{t:"rlc",id:m[3].toUpperCase(),cli:m[2],tr:"TA"}:null;
   const dossierBL=segs.slice(0,-1).some(s=>/BONSDELIVRAISON|BONDELIVRAISON|^BL$/.test(FAC.nk(s)));if(!dossierBL)return null;
   if((m=b.match(/^(20\d\d)(\d\d)(\d\d)-(\d{5})-[A-Z0-9]+-[A-Z0-9]+$/i)))return{t:"bl",id:b,cli:m[4],d:m[1]+"-"+m[2]+"-"+m[3]};
   if((m=b.match(/^(\d\d)(\d\d)(\d\d)-(\d{5})-\d+$/)))return{t:"bl",id:b,cli:m[4],d:"20"+m[3]+"-"+m[2]+"-"+m[1]}; // avant oct. 2024 : JJMMAA-33207-322
@@ -3373,77 +3376,112 @@ function embLireBL(T){const N=embNz(T),n=re=>{const m=N.match(re);return m?+m[1]
   const bloc=(a,b)=>{const m=N.match(new RegExp(a+"\\s*:?([\\s\\S]*?)"+b,"i"));if(!m)return"";const x=m[1].replace(/\s+/g," ").trim();return /^aucune?\b/i.test(x)?"":x.slice(0,300)};
   o.quai=bloc("Reste\\s*a\\s*Quai","Anomalies");o.ano=bloc("Anomalies\\s*Declarees","Signature|\\* LES PALETTES|NOUVEAU|$");
   o.lu=o.fp!=null||o.rp!=null;Object.keys(o).forEach(k=>{if(o[k]==null||o[k]==="")delete o[k]});return o}
-// texte d'un relevé de factures DIAPAR → consignes facturées / déconsigne remboursée
-function embLireRLC(L){let cons=0,dec=0;const lig=[];
-  for(const l of L){const t=embNz(l.t);
-    if(/fac[\s_]*consig/i.test(t)){const m=t.match(/consig[\s_]*(\d[\d\s.\u00a0]*,\d\d)/i);if(m){const v=FAC.num(m[1]);if(v){cons+=v;lig.push(l.t.trim())}}}
-    else if(/deconsign/i.test(t)){const A=t.match(/-?\d+(?:[\s.\u00a0]\d{3})*,\d\d/g);if(A&&A.length){const v=Math.abs(FAC.num(A[A.length-1]));if(v){dec+=v;lig.push(l.t.trim())}}}}
-  return{cons:Math.round(cons*100)/100,dec:Math.round(dec*100)/100,lig:lig.slice(0,30),lu:L.map(l=>l.t).join("").replace(/\s/g,"").length>80}}
+// texte d'un relevé de factures DIAPAR → lignes d'emballage datées du jour de livraison
+function embLireRLC(L){const T=L.map(l=>embNz(l.t)),all=T.join("\n"),o={L:[]};let m;
+  // date du relevé : « Le 15 Juin 2026 » (pdf.js découpe « RLC69419 au 15/06/26 » en morceaux dans le désordre)
+  const MS=["JANV","FEV","MARS","AVR","MAI","JUIN","JUIL","AOU","SEPT","OCT","NOV","DEC"];
+  if((m=all.match(/\bLe\s+(\d{1,2})\s+([A-Za-z]+)\s+(20\d\d)/))){const i=MS.findIndex(x=>m[2].toUpperCase().startsWith(x));if(i>=0)o.d=m[3]+"-"+String(i+1).padStart(2,"0")+"-"+m[1].padStart(2,"0")}
+  if(!o.d&&(m=all.match(/RLC\s*\d+\s+au\s+(\d{1,2})\s*\/\s*(\d\d)\s*\/\s*(\d\d)/i)))o.d="20"+m[3]+"-"+m[2]+"-"+m[1].padStart(2,"0");
+  if((m=all.match(/Solde\s+(debiteur|crediteur)\s+EUR\s+(\d[\d\s.]*,\d\d)/i)))o.solde=(/cred/i.test(m[1])?-1:1)*FAC.num(m[2]);
+  for(const t of T){const x=t.match(/(?:^|\s)(?:(\S+)\s+)?(\d\d)\/(\d\d)\/(\d\d)\s+(\d\d)\/(\d\d)\/(20\d\d)\s+(.*)$/);if(!x)continue;
+    const d="20"+x[4]+"-"+x[3]+"-"+x[2],rest=x[8].trim();if(!o.ech)o.ech=x[7]+"-"+x[6]+"-"+x[5];
+    if(/^Deconsign/i.test(rest)){const A=rest.match(/-?\d+(?:[\s.]\d{3})*,\d\d/g);if(A&&A.length)o.L.push(["d",d,Math.abs(FAC.num(A[A.length-1])),""])}
+    else{const c=rest.match(/^Fac[\s_]*Consig[\s_]*(\d[\d.]*,\d\d)/i);if(c)o.L.push(["c",d,FAC.num(c[1]),/^\d+$/.test(x[1]||"")?x[1]:""])}}
+  if(!o.d&&o.L.length)o.d=o.L.map(l=>l[1]).sort().pop();
+  o.lu=/RELEVE\s*DE\s*FACTURES/i.test(all);return o}
 function embRefresh(){if(S.tab==="emb")render()}
 // lecture des PDF de ce PC (au plus une fois tous les 15 min ; « force » = bouton Relire)
 async function embScan(force){if(!FAC_API()||EMB.busy||!S.store||!S.emb)return;
   if(!force&&EMB.k===S.store&&Date.now()-EMB.t<15*60000)return;
-  const mag=S.store;EMB.busy=true;EMB.t=Date.now();EMB.k=mag;EMB.msg="Recherche des bons de livraison…";embRefresh();let n=0,nbl=0,nrl=0;
+  const mag=S.store;EMB.busy=true;EMB.t=Date.now();EMB.k=mag;EMB.msg="Recherche des bons de livraison et des relevés…";embRefresh();let n=0;
   try{const L=await window.api.facLister();
     if(L.err){EMB.msg=L.err==="nodir"?"Pas de dossier des factures sur ce PC (Réglages ⚙ → Dossier des factures).":"Dossier des factures introuvable sur ce PC.";return}
     const R={},todo=[];
-    for(const f of L.files){const x=embType(f.rel);if(!x||EMB_CLIENT[x.cli]!==mag||x.d<EMB_DEPUIS)continue;if(x.t==="bl")nbl++;else nrl++;
-      R[x.id]=f.rel;const old=(S.emb||{})[x.id];if(old&&old.r===f.rel&&old.sz===f.size&&old.v===1)continue;todo.push([x,f])}
-    EMB.rels=R;todo.sort((a,b)=>b[0].d.localeCompare(a[0].d));
+    for(const f of L.files){const x=embType(f.rel);if(!x||EMB_CLIENT[x.cli]!==mag||(x.d&&x.d<EMB_DEPUIS))continue;
+      if(R[x.id])continue; // même relevé rangé dans plusieurs dossiers
+      R[x.id]=f.rel;const old=(S.emb||{})[x.id];if(old&&old.r===f.rel&&old.sz===f.size&&old.v===(x.t==="rlc"?EMB_RLC_V:1))continue;todo.push([x,f])}
+    EMB.rels=R;todo.sort((a,b)=>String(b[1].rel).localeCompare(String(a[1].rel)));
     for(const[x,f]of todo){if(S.store!==mag)break;n++;EMB.msg="Lecture "+n+" / "+todo.length+" : "+x.id;if(n%5===1)embRefresh();
-      try{const Lg=FAC.lignes(await facItems(f.rel));
-        const o=x.t==="bl"?Object.assign({t:"bl",d:x.d},embLireBL(Lg.map(l=>l.t).join("\n"))):Object.assign({t:"rlc",d:x.d,rlc:x.rlc,tr:x.tr},embLireRLC(Lg));
-        if(o.t==="bl"&&o.dl)o.d=o.dl;delete o.dl;
-        await S.db.doc(P("emballages/"+x.id)).set(Object.assign(o,{r:f.rel,sz:f.size,v:1,le:todayISO()}))}
+      try{const Lg=FAC.lignes(await facItems(f.rel));let o;
+        if(x.t==="bl"){o=Object.assign({t:"bl",d:x.d},embLireBL(Lg.map(l=>l.t).join("\n")));if(o.dl)o.d=o.dl;delete o.dl;o.v=1}
+        else{o=Object.assign({t:"rlc",tr:x.tr},embLireRLC(Lg));o.v=EMB_RLC_V;if(!o.d||o.d<EMB_DEPUIS&&!o.L.some(l=>l[1]>=EMB_DEPUIS))continue}
+        await S.db.doc(P("emballages/"+x.id)).set(Object.assign(o,{r:f.rel,sz:f.size,le:todayISO()}))}
       catch(e){console.error(e)}}
     EMB.msg=n?n+" document"+(n>1?"s":"")+" lu"+(n>1?"s":""):""}
   catch(e){console.error(e);EMB.msg="Lecture impossible : "+(e.message||e)}
-  finally{EMB.busy=false;EMB.nbl=nbl;EMB.nrl=nrl;embRefresh()}}
+  finally{EMB.busy=false;embRefresh()}}
 setTimeout(()=>{embScan();setInterval(()=>embScan(),15*60000)},90000);
 const embQ=(x,k)=>+(x&&x[k])||0;
-function embSom(L){const s={ep:0,sp:0,et:0,st:0,dp:0,dt:0};L.forEach(x=>{s.ep+=embQ(x,"fp");s.et+=embQ(x,"ft");s.dp+=embQ(x,"dp");s.dt+=embQ(x,"dt");s.sp+=embQ(x,"dp")+embQ(x,"rp");s.st+=embQ(x,"dt")+embQ(x,"rt")});
-  s.cons=s.ep*EMB_PRIX.p+s.et*EMB_PRIX.t;s.dec=s.sp*EMB_PRIX.p+s.st*EMB_PRIX.t;return s}
-function embMois(k){const A=Object.entries(S.emb||{}).map(([id,x])=>Object.assign({id},x));
-  return{BL:A.filter(x=>x.t==="bl"&&x.lu&&String(x.d).slice(0,7)===k).sort((a,b)=>String(a.d).localeCompare(String(b.d))||a.id.localeCompare(b.id)),
-    IL:A.filter(x=>x.t==="bl"&&!x.lu&&String(x.d).slice(0,7)===k),
-    RL:A.filter(x=>x.t==="rlc"&&String(x.d).slice(0,7)===k).sort((a,b)=>String(a.d).localeCompare(String(b.d)))}}
+// jours de livraison : bons du jour + lignes des relevés qui portent cette date
+let EMBJ=null;
+function embJours(){if(EMBJ&&EMBJ.src===S.emb)return EMBJ.J;const J={},j=d=>J[d]||(J[d]={d,bl:[],ill:[],ep:0,sp:0,et:0,st:0,dp:0,dt:0,cons:0,dec:0,fac:0,remb:0,nf:0,nr:0,rlc:new Set(),rd:[]});
+  // les lignes des relevés d'avant le 1er bon de livraison lu ne sont pas comparées (bons de l'année d'avant absents des PC magasins)
+  const d0=Object.values(S.emb||{}).filter(x=>x&&x.t==="bl"&&x.d).map(x=>x.d).sort()[0]||"9999";
+  for(const[id,x]of Object.entries(S.emb||{})){if(!x)continue;
+    if(x.t==="bl"&&x.d){const o=j(x.d);if(!x.lu){o.ill.push(id);continue}o.bl.push(Object.assign({id},x));
+      o.ep+=embQ(x,"fp");o.et+=embQ(x,"ft");o.dp+=embQ(x,"dp");o.dt+=embQ(x,"dt");o.sp+=embQ(x,"dp")+embQ(x,"rp");o.st+=embQ(x,"dt")+embQ(x,"rt")}
+    else if(x.t==="rlc"&&x.v>=EMB_RLC_V)(x.L||[]).forEach(l=>{if(!l||!l[1]||l[1]<EMB_DEPUIS||l[1]<d0)return;const o=j(l[1]);o.rlc.add(id);
+      if(l[0]==="c"){o.fac+=+l[2]||0;o.nf++}else{o.remb+=+l[2]||0;o.nr++;o.rd.push([id,+l[2]||0])}})}
+  Object.values(J).forEach(o=>{o.cons=o.ep*EMB_PRIX.p+o.et*EMB_PRIX.t;o.dec=o.sp*EMB_PRIX.p+o.st*EMB_PRIX.t;o.bl.sort((a,b)=>a.id.localeCompare(b.id));
+    o.fac=embR2(o.fac);o.remb=embR2(o.remb);o.ecart=o.bl.length&&o.rlc.size?embR2(o.remb-o.dec):null;
+    // même montant de déconsigne sur deux relevés différents pour le même jour = remboursé deux fois ?
+    const vus={};o.double=o.rd.some(([id,v])=>{const k=String(v);if(vus[k]&&vus[k]!==id)return true;vus[k]=id;return false})});
+  EMBJ={src:S.emb,J};return J}
+// état d'un jour : [texte, couleur, rang (0 = ok)]
+function embEtat(o){const vieux=(Date.now()-new Date(o.d+"T12:00:00"))/864e5;
+  if(!o.bl.length)return o.ill.length?["bon de livraison illisible (scanné)","var(--muted)",1]:["bon de livraison manquant dans le dossier DIAPAR","#d97706",1];
+  if(!o.rlc.size&&!o.cons&&!o.dec)return["rien de consigné","var(--muted)",0];
+  if(!o.rlc.size)return vieux>40?["relevé RCL manquant","#d97706",1]:["relevé RCL pas encore reçu","var(--muted)",0];
+  if(o.dec&&!o.nr)return vieux>40?["déconsigne absente des relevés : "+eur.format(o.dec)+" à réclamer","var(--red)",2]:["déconsigne pas encore sur un relevé","var(--muted)",0];
+  if(Math.abs(o.ecart)<0.5)return["✓ remboursé","var(--green)",0];
+  if(o.ecart<0)return["manque "+eur.format(-o.ecart),"var(--red)",2];
+  return[eur.format(o.ecart)+" en plus"+(o.double?" (remboursé deux fois ?)":""),"#d97706",1]}
+function embSomme(L){const s={ep:0,sp:0,et:0,st:0,cons:0,dec:0,fac:0,remb:0,decC:0,rembC:0,nbl:0,pb:0,att:0};
+  L.forEach(o=>{["ep","sp","et","st","cons","dec","fac","remb"].forEach(k=>s[k]+=o[k]);s.nbl+=o.bl.length;if(o.ecart!=null&&o.nr){s.decC+=o.dec;s.rembC+=o.remb}
+    const e=embEtat(o);if(e[2])s.pb++;else if(/attente|pas encore/.test(e[0]))s.att++});
+  ["fac","remb","decC","rembC"].forEach(k=>s[k]=embR2(s[k]));return s}
 function vEmb(){const y=S.year,m=S.month,k=mkey(y,m);setTimeout(()=>embScan(),0);
-  const{BL,IL,RL}=embMois(k),s=embSom(BL),rc=RL.reduce((t,x)=>t+(+x.dec||0),0),rf=RL.reduce((t,x)=>t+(+x.cons||0),0);
-  const nbRl=Object.values(S.emb||{}).filter(x=>x.t==="rlc").length,qte=(e,so)=>`<span style="color:var(--red)">+${e}</span> / <span style="color:var(--green)">−${so}</span>`;
+  const J=embJours(),D=Object.values(J).filter(o=>o.d.slice(0,7)===k).sort((a,b)=>a.d.localeCompare(b.d)),s=embSomme(D);
+  const nbRl=Object.values(S.emb||{}).filter(x=>x.t==="rlc"&&x.v>=EMB_RLC_V).length,qte=(e,so)=>`<span style="color:var(--red)">+${e}</span> / <span style="color:var(--green)">−${so}</span>`;
+  const ec=embR2(s.rembC-s.decC);
   let h=periode("mois");
   h+=`<div class="grid kpis kpis-s" style="margin-top:8px">
     <div class="kpi"><span class="lbl">Palettes (10 €)</span><span class="v">${qte(s.ep,s.sp)}</span><span class="d">entrées / sorties · solde ${s.ep-s.sp>0?"+":""}${s.ep-s.sp}</span></div>
     <div class="kpi"><span class="lbl">Thermos (300 €)</span><span class="v">${qte(s.et,s.st)}</span><span class="d">entrés / sortis · solde ${s.et-s.st>0?"+":""}${s.et-s.st}</span></div>
-    <div class="kpi alert"><span class="lbl">Consignes payées</span><span class="v">${eur.format(s.cons)}</span><span class="d">${BL.length} bon${BL.length>1?"s":""} de livraison</span></div>
-    <div class="kpi"><span class="lbl">À se faire rembourser</span><span class="v" style="color:var(--green)">${eur.format(s.dec)}</span><span class="d">emballages repris ou dépotés</span></div>
-    <div class="kpi"><span class="lbl">Remboursé (RCL)</span><span class="v">${RL.length?eur.format(rc):"—"}</span><span class="d">${RL.length?(Math.abs(s.dec-rc)<0.5?"✓ tout est remboursé":(s.dec>rc?"manque ":"en plus ")+eur.format(Math.abs(s.dec-rc))):nbRl?"aucun relevé ce mois-ci":"relevés lus sur le PC de la comptable"}</span></div></div>`;
+    <div class="kpi alert"><span class="lbl">Consignes payées</span><span class="v">${eur.format(s.fac||s.cons)}</span><span class="d">${s.fac?"relevés RCL · bons : "+eur.format(s.cons):"d'après les bons de livraison"}</span></div>
+    <div class="kpi"><span class="lbl">À se faire rembourser</span><span class="v" style="color:var(--green)">${eur.format(s.dec)}</span><span class="d">${s.nbl} bon${s.nbl>1?"s":""} · repris ou dépotés</span></div>
+    <div class="kpi${ec<-0.5?" alert":""}"><span class="lbl">Remboursé (RCL)</span><span class="v">${s.remb||s.rembC?eur.format(s.remb):"—"}</span><span class="d">${!nbRl?"aucun relevé lu":s.pb?`<span style="color:var(--red)">${s.pb} jour${s.pb>1?"s":""} à vérifier</span>`:Math.abs(ec)<0.5&&s.decC?"✓ tout est remboursé"+(s.att?" (reste "+s.att+" en attente)":""):s.att?s.att+" jour"+(s.att>1?"s":"")+" en attente du relevé":""}</span></div></div>`;
   const etat=EMB.busy?`<span class="hist">${esc(EMB.msg)}</span>`:FAC_API()?`<span class="hist">${esc(EMB.msg||"")}</span><button class="btn small" data-embrel="1" title="Relire les bons de livraison et relevés de ce PC">Relire les PDF</button>`:"";
-  const pdf=x=>x.r&&FAC_API()?`<button class="btn small" data-embpdf="${esc(x.r)}" title="Ouvrir le PDF">📄 PDF</button>`:"";
-  const so=(p,d)=>`${p}${d?` <span class="hist">(${d} dépotée${d>1?"s":""})</span>`:""}`;
   if(etat)h+=`<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:0 0 6px">${etat}</div>`;
-  h+=`<div class="panel flush" style="margin-top:4px"><div class="band">Bons de livraison DIAPAR <span class="hist" style="color:inherit;opacity:.85">entrées = consignées sur facture · sorties = reprises + dépotées</span></div><div class="scroll"><table><thead><tr>
-    <th class="l">Date</th><th class="l">Bon de livraison</th><th class="l">PDF</th><th>Palettes entrées</th><th>Palettes sorties</th><th>Thermos entrés</th><th>Thermos sortis</th><th>Consigné</th><th>Déconsigné</th><th>Solde</th></tr></thead><tbody>
-    ${BL.length?BL.map(x=>{const e=embQ(x,"fp")*EMB_PRIX.p+embQ(x,"ft")*EMB_PRIX.t,d=(embQ(x,"dp")+embQ(x,"rp"))*EMB_PRIX.p+(embQ(x,"dt")+embQ(x,"rt"))*EMB_PRIX.t,al=[x.quai&&"Reste à quai : "+x.quai,x.ano&&"Anomalies : "+x.ano].filter(Boolean).join("\n");
-      return `<tr><td class="l">${frDate(x.d)}${x.h?` <span class="hist">${esc(x.h)}</span>`:""}</td><td class="l">${esc(x.id)}${al?` <span title="${esc(al)}" style="cursor:help">⚠</span>`:""}</td><td class="l">${pdf(x)}</td>
-        <td>${embQ(x,"fp")}</td><td>${so(embQ(x,"dp")+embQ(x,"rp"),embQ(x,"dp"))}</td><td>${embQ(x,"ft")}</td><td>${so(embQ(x,"dt")+embQ(x,"rt"),embQ(x,"dt"))}</td>
-        <td>${eur.format(e)}</td><td>${eur.format(d)}</td><td style="color:${e-d>0?"var(--red)":"var(--green)"}">${e-d>0?"+":""}${eur.format(e-d)}</td></tr>`}).join("")
-      :`<tr><td class="l hist" colspan="10">${EMB.busy?"Lecture en cours…":"Aucun bon de livraison DIAPAR ce mois-ci."+(FAC_API()?"":" Les bons sont lus sur les PC qui ont le dossier DIAPAR de la comptable.")}</td></tr>`}
-    ${IL.length?`<tr><td class="l hist" colspan="10">${IL.length} PDF illisible${IL.length>1?"s":""} (scanné${IL.length>1?"s":""}) : ${IL.map(x=>esc(x.id)).join(", ")}</td></tr>`:""}
-    ${BL.length?`<tr class="tot"><td class="l">TOTAL</td><td></td><td></td><td>${s.ep}</td><td>${s.sp}</td><td>${s.et}</td><td>${s.st}</td><td>${eur.format(s.cons)}</td><td>${eur.format(s.dec)}</td><td>${s.cons-s.dec>0?"+":""}${eur.format(s.cons-s.dec)}</td></tr>`:""}
+  const rel=id=>{const x=(S.emb||{})[id];return x&&x.r||""},pdf=(id,lab)=>{const r=rel(id);return r&&FAC_API()?`<button class="btn small" data-embpdf="${esc(r)}" title="Ouvrir ${esc(id)}">📄 ${esc(lab)}</button>`:`<span class="hist">${esc(lab)}</span>`};
+  const so=(p,d)=>`${p}${d?` <span class="hist">(${d} dép.)</span>`:""}`,eu=v=>v?eur.format(v):`<span class="hist">—</span>`;
+  h+=`<div class="panel flush" style="margin-top:4px"><div class="band">Livraisons DIAPAR <span class="hist" style="color:inherit;opacity:.85">bons de livraison comparés aux relevés RCL, jour par jour</span></div><div class="scroll"><table><thead><tr>
+    <th class="l">Livraison</th><th class="l">Bons de livraison</th><th>Palettes +/−</th><th>Thermos +/−</th><th>Consigné (bon)</th><th>Facturé (RCL)</th><th>À rembourser</th><th>Remboursé (RCL)</th><th class="l">Relevé RCL</th><th class="l">État</th></tr></thead><tbody>
+    ${D.length?D.map(o=>{const e=embEtat(o),al=o.bl.map(x=>[x.quai&&"Reste à quai : "+x.quai,x.ano&&"Anomalies : "+x.ano].filter(Boolean).join("\n")).filter(Boolean).join("\n");
+      return `<tr><td class="l">${frDate(o.d)}${o.bl[0]&&o.bl[0].h?` <span class="hist">${esc(o.bl[0].h)}</span>`:""}${al?` <span title="${esc(al)}" style="cursor:help">⚠</span>`:""}</td>
+        <td class="l" style="white-space:normal;line-height:1.9">${o.bl.map(x=>pdf(x.id,x.id.replace(/^\d{8}-\d{5}-/,""))).join(" ")||`<span class="hist">—</span>`}</td>
+        <td>${o.bl.length?`+${o.ep} / −${so(o.sp,o.dp)}`:""}</td><td>${o.bl.length?`+${o.et} / −${so(o.st,o.dt)}`:""}</td>
+        <td>${o.bl.length?eur.format(o.cons):""}</td><td>${o.nf?eur.format(o.fac):`<span class="hist">—</span>`}</td><td>${o.bl.length?eur.format(o.dec):""}</td><td>${o.nr?eur.format(o.remb):`<span class="hist">—</span>`}</td>
+        <td class="l" style="white-space:normal;line-height:1.9">${[...o.rlc].sort().map(id=>pdf(id,id.replace(/^RLC/,""))).join(" ")}</td><td class="l" style="white-space:normal;min-width:140px;color:${e[1]};font-weight:${e[2]?700:400}">${esc(e[0])}</td></tr>`}).join("")
+      :`<tr><td class="l hist" colspan="10">${EMB.busy?"Lecture en cours…":"Aucune livraison DIAPAR ce mois-ci."+(FAC_API()?"":" Les bons et relevés sont lus sur les PC qui ont les dossiers DIAPAR et BANQUE POPULAIRE de la comptable.")}</td></tr>`}
+    ${D.length?`<tr class="tot"><td class="l">TOTAL</td><td></td><td>+${s.ep} / −${s.sp}</td><td>+${s.et} / −${s.st}</td><td>${eur.format(s.cons)}</td><td>${eu(s.fac)}</td><td>${eur.format(s.dec)}</td><td>${eu(s.remb)}</td><td></td><td class="l">${s.pb?`<span style="color:var(--red)">${s.pb} à vérifier</span>`:""}</td></tr>`:""}
     </tbody></table></div></div>`;
-  h+=`<div class="panel flush" style="margin-top:12px"><div class="band">Relevés de factures DIAPAR (RCL) <span class="hist" style="color:inherit;opacity:.85">ce que DIAPAR nous facture et nous rembourse</span></div><div class="scroll"><table><thead><tr>
-    <th class="l">Date</th><th class="l">Relevé</th><th class="l">PDF</th><th class="l">Lignes d'emballage lues</th><th>Consignes facturées</th><th>Déconsigne remboursée</th></tr></thead><tbody>
-    ${RL.length?RL.map(x=>`<tr><td class="l">${frDate(x.d)}</td><td class="l">${esc(x.rlc||x.id)} <span class="hist">${esc(x.tr||"")}</span></td><td class="l">${pdf(x)}</td><td class="l hist" style="white-space:normal;max-width:520px">${x.lu===false?"PDF illisible (scanné)":(x.lig||[]).map(esc).join("<br>")||"aucune"}</td><td>${eur2.format(+x.cons||0)}</td><td>${eur2.format(+x.dec||0)}</td></tr>`).join("")
-      +`<tr class="tot"><td class="l">TOTAL</td><td></td><td></td><td></td><td>${eur2.format(rf)}</td><td>${eur2.format(rc)}</td></tr>`
-      :`<tr><td class="l hist" colspan="6">${nbRl?"Aucun relevé ce mois-ci.":"Aucun relevé lu pour l'instant. Ils sont rangés dans le dossier BANQUE POPULAIRE de la comptable : GESMAR les lit sur son PC, puis ils apparaissent sur tous les PC."}</td></tr>`}
+  // relevés du mois (date du relevé)
+  const RL=Object.entries(S.emb||{}).filter(([id,x])=>x&&x.t==="rlc"&&x.v>=EMB_RLC_V&&String(x.d).slice(0,7)===k).sort((a,b)=>String(a[1].d).localeCompare(String(b[1].d)));
+  const sl=(x,t)=>embR2((x.L||[]).filter(l=>l[0]===t).reduce((a,l)=>a+(+l[2]||0),0));
+  h+=`<div class="panel flush" style="margin-top:12px"><div class="band">Relevés de factures DIAPAR (RCL) du mois <span class="hist" style="color:inherit;opacity:.85">prélevés à l'échéance ; la déconsigne vient en moins du prélèvement</span></div><div class="scroll"><table><thead><tr>
+    <th class="l">Relevé</th><th class="l">Date</th><th class="l">Prélevé le</th><th class="l">Livraisons</th><th>Consignes facturées</th><th>Déconsigne</th><th>Montant prélevé</th></tr></thead><tbody>
+    ${RL.length?RL.map(([id,x])=>`<tr><td class="l">${pdf(id,id)}</td><td class="l">${frDate(x.d)}</td><td class="l">${x.ech?frDate(x.ech):""}</td><td class="l hist">${[...new Set((x.L||[]).map(l=>frDate(l[1]).slice(0,5)))].join(", ")||"pas d'emballage"}</td><td>${eu(sl(x,"c"))}</td><td>${eu(sl(x,"d"))}</td><td>${x.solde!=null?eur2.format(x.solde):""}</td></tr>`).join("")
+      :`<tr><td class="l hist" colspan="7">${nbRl?"Aucun relevé daté de ce mois-ci.":"Aucun relevé lu pour l'instant (dossier BANQUE POPULAIRE de la comptable)."}</td></tr>`}
     </tbody></table></div></div>`;
-  // année : mois par mois
-  const rows=MOIS.map((nm,i)=>{const M=embMois(mkey(y,i)),t=embSom(M.BL),r=M.RL.reduce((a,x)=>a+(+x.dec||0),0);return{nm,i,t,r,n:M.BL.length,nr:M.RL.length}}).filter(o=>o.n||o.nr);
-  const T=rows.reduce((a,o)=>{["ep","sp","et","st","cons","dec"].forEach(k=>a[k]+=o.t[k]);a.r+=o.r;if(o.nr)a.decR+=o.t.dec;return a},{ep:0,sp:0,et:0,st:0,cons:0,dec:0,r:0,decR:0});
-  h+=`<div class="panel flush" style="margin-top:12px"><div class="band">Emballages ${y} mois par mois</div><div class="scroll"><table><thead><tr><th class="l">Mois</th><th>Palettes +/−</th><th>Thermos +/−</th><th>Consigné</th><th>À rembourser</th><th>Remboursé (RCL)</th><th>Écart</th></tr></thead><tbody>
-    ${rows.length?rows.map(o=>`<tr class="dmclk" data-embm="${o.i}"><td class="l">${o.nm}</td><td>+${o.t.ep} / −${o.t.sp}</td><td>+${o.t.et} / −${o.t.st}</td><td>${eur.format(o.t.cons)}</td><td>${eur.format(o.t.dec)}</td><td>${o.nr?eur.format(o.r):"—"}</td><td>${o.nr?`<span style="color:${o.t.dec-o.r>0.5?"var(--red)":"var(--green)"}">${eur.format(o.t.dec-o.r)}</span>`:""}</td></tr>`).join("")
-      +`<tr class="tot"><td class="l">TOTAL</td><td>+${T.ep} / −${T.sp}</td><td>+${T.et} / −${T.st}</td><td>${eur.format(T.cons)}</td><td>${eur.format(T.dec)}</td><td>${nbRl?eur.format(T.r):"—"}</td><td>${nbRl?`<span title="mois qui ont un relevé seulement">${eur.format(T.decR-T.r)}</span>`:""}</td></tr>`
-      :`<tr><td class="l hist" colspan="7">Rien en ${y}.</td></tr>`}</tbody></table></div></div>`;
+  // année : mois par mois (date de livraison)
+  const rows=MOIS.map((nm,i)=>{const L=Object.values(J).filter(o=>o.d.slice(0,7)===mkey(y,i));return{nm,i,s:embSomme(L),n:L.length}}).filter(o=>o.n);
+  const T=embSomme(Object.values(J).filter(o=>o.d.slice(0,4)===String(y)));
+  const ecH=x=>x.decC||x.rembC?`<span style="color:${x.rembC-x.decC<-0.5?"var(--red)":x.rembC-x.decC>0.5?"#d97706":"var(--green)"}">${x.rembC-x.decC>0?"+":""}${eur.format(x.rembC-x.decC)}</span>`:"";
+  h+=`<div class="panel flush" style="margin-top:12px"><div class="band">Emballages ${y} mois par mois</div><div class="scroll"><table><thead><tr><th class="l">Mois</th><th>Palettes +/−</th><th>Thermos +/−</th><th>Consigné (bons)</th><th>Facturé (RCL)</th><th>À rembourser</th><th>Remboursé (RCL)</th><th title="remboursé − à rembourser, sur les jours qui ont un bon ET un relevé">Écart</th><th class="l">À vérifier</th></tr></thead><tbody>
+    ${rows.length?rows.map(o=>`<tr class="dmclk" data-embm="${o.i}"><td class="l">${o.nm}</td><td>+${o.s.ep} / −${o.s.sp}</td><td>+${o.s.et} / −${o.s.st}</td><td>${eur.format(o.s.cons)}</td><td>${eu(o.s.fac)}</td><td>${eur.format(o.s.dec)}</td><td>${eu(o.s.remb)}</td><td>${ecH(o.s)}</td><td class="l">${o.s.pb?`<span style="color:var(--red);font-weight:700">${o.s.pb} jour${o.s.pb>1?"s":""}</span>`:o.s.att?`<span class="hist">${o.s.att} en attente</span>`:""}</td></tr>`).join("")
+      +`<tr class="tot"><td class="l">TOTAL</td><td>+${T.ep} / −${T.sp}</td><td>+${T.et} / −${T.st}</td><td>${eur.format(T.cons)}</td><td>${eu(T.fac)}</td><td>${eur.format(T.dec)}</td><td>${eu(T.remb)}</td><td>${ecH(T)}</td><td class="l">${T.pb?T.pb+" jour"+(T.pb>1?"s":""):""}</td></tr>`
+      :`<tr><td class="l hist" colspan="9">Rien en ${y}.</td></tr>`}</tbody></table></div></div>`;
   return h}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-embpdf],[data-embrel],[data-embm]");if(!b||S.tab!=="emb")return;
   if(b.dataset.embpdf){facOuvrirPdf(b.dataset.embpdf).catch(()=>toast("Ouverture du PDF impossible"));return}
