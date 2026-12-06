@@ -10,7 +10,7 @@ $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile 
 $trg = New-ScheduledTaskTrigger -Daily -At '08:05'
 $trg.Repetition = (New-ScheduledTaskTrigger -Once -At '08:05' -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Hours 15)).Repetition
 $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-Register-ScheduledTask -TaskName 'GES - demarque Videor' -Action $act -Trigger $trg -Settings $set -Description 'GES : export de la demarque Videor pour GESMAR + fichiers articles une fois par jour (lecture seule)' -Force | Out-Null
+Register-ScheduledTask -TaskName 'GES - demarque Videor' -Action $act -Trigger $trg -Settings $set -Description 'GES : export de la demarque Videor pour GESMAR + fichiers articles toutes les heures (lecture seule)' -Force | Out-Null
 Write-Host 'Tache Windows « GES - demarque Videor » creee (toutes les heures de 8 h a 23 h).'
 Write-Host ''
 Write-Host 'Premier export (demarque depuis le 01/01/2025 + fichiers articles, quelques minutes)...'

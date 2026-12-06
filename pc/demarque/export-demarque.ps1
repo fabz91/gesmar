@@ -3,7 +3,7 @@
 # puis ecrit :
 #  - Documents\CLAUDE CODE\DEMARQUE\demarque.csv (meme format que l'export Videor, pour controle)
 #  - demarque-videor.json dans le dossier des donnees de GESMAR (lu automatiquement par GESMAR)
-# Une fois par jour (ou avec -Articles), actualise aussi les fichiers articles de Videor (prix de vente, prix d'achat,
+# A chaque passage (toutes les heures), actualise aussi les fichiers articles de Videor (prix de vente, prix d'achat,
 # colisage, codes-barres, rayons, fournisseurs, stock) dans Documents\CLAUDE CODE\ARTICLES.
 # Aucune ecriture dans la base : seulement des SELECT, sans verrou (READ UNCOMMITTED), connexion en lecture seule.
 param([int]$Jours = 62, [string]$Depuis = '', [switch]$Articles)
@@ -96,13 +96,13 @@ try {
   $echec = 1
 }
 
-# 5) fichiers articles : une fois par jour (le premier passage apres 20 h sans mise a jour), ou tout de suite avec -Articles ;
+# 5) fichiers articles : a chaque passage horaire (si la derniere mise a jour a plus de 45 min), ou tout de suite avec -Articles ;
 #    liste des fruits et legumes (fournisseur n° 2) : a chaque passage
 try {
   $dosArt = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'CLAUDE CODE\ARTICLES'
   New-Item -ItemType Directory -Force -Path $dosArt | Out-Null
   $repere = Join-Path $dosArt 'articles-derniere-mise-a-jour.txt'
-  $vieux = -not (Test-Path $repere) -or ((Get-Date) - (Get-Item $repere).LastWriteTime).TotalHours -ge 20
+  $vieux = -not (Test-Path $repere) -or ((Get-Date) - (Get-Item $repere).LastWriteTime).TotalMinutes -ge 45
   if ($cs) {
     $t0 = Get-Date
     $fr = [Globalization.CultureInfo]::GetCultureInfo('fr-FR')
