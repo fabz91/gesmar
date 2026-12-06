@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="230">
+<meta name="gm-version" content="231">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -522,7 +522,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=230;
+const APP_VERSION=231;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1239,6 +1239,8 @@ function demRayons(A){const R={};const per=(r,inP)=>{for(const l of r.l||[]){con
   const pDeb=vtAdd(A.deb,-A.jours),pFin=vtAdd(A.deb,-1);
   for(const r of Object.values(DEMD.rel||{})){if(r.date>=A.deb&&r.date<=A.fin)per(r,true);else if(r.date>=pDeb&&r.date<=pFin)per(r,false)}
   return Object.values(R).filter(g=>g.ttc||g.pttc).sort((a,b)=>b.ttc-a.ttc)}
+// v231 : les dates des périodes à la place de « période d'avant » (demande du gérant)
+const demPerTxt=(a,b)=>{const f=d=>a.slice(0,4)===b.slice(0,4)&&b.slice(0,4)===todayISO().slice(0,4)?frDate(d).slice(0,5):frDate(d);return a===b?f(a):f(a)+" → "+f(b)};
 function demRayonsHtml(A){const D=demArticles(),band=`<div class="band">Démarque par rayon <span class="hist" style="color:inherit;opacity:.85">montant jeté (prix d'achat TTC) et manque à gagner (au prix de vente)</span></div>`;
   if(D.etat==="cours"&&!D.M)return `<div class="panel flush vtg" style="margin-top:12px">${band}<div class="empty-state" style="padding:14px">Lecture de la base articles Videor…</div></div>`;
   if(!D.M)return `<div class="panel flush vtg" style="margin-top:12px">${band}<div class="empty-state" style="padding:14px">${D.etat==="err"?"Base articles indisponible : "+esc(/connect|G20|401|403/i.test(D.err)?"connectez ce PC avec l'identifiant G20.":D.err):"La base articles Videor n'est pas encore en ligne pour ce magasin (elle est envoyée par GESTAT depuis le PC Videor)."}</div></div>`;
@@ -1248,7 +1250,7 @@ function demRayonsHtml(A){const D=demArticles(),band=`<div class="band">Démarqu
   const rows=G.map(g=>{const o=op===g.k,P=Object.values(g.P).sort((a,b)=>b.ttc-a.ttc).slice(0,15);
     return `<tr class="dmclk" data-dmray="${esc(g.k)}"><td class="l" style="white-space:normal"><span class="dmtw">${o?"▾":"▸"}</span><b>${esc(g.k)}</b></td><td class="l" style="width:22%"><span class="dmbar" style="max-width:160px"><i style="width:${(g.ttc/max*100).toFixed(1)}%;background:var(--red)"></i></span></td><td><b>${eur2.format(g.ttc)}</b></td><td>${pct(tot?g.ttc/tot:0)}</td><td>${g.pttc?eur2.format(g.pttc)+" "+ev(g.ttc,g.pttc):(g.ttc?'<span class="hist">nouveau</span>':"—")}</td><td>${g.pv?eur2.format(g.pv):"—"}</td><td>${Object.keys(g.P).length}</td></tr>`+
      (o?`<tr><td colspan="7" style="padding:0 0 8px 26px;background:var(--hover,rgba(127,127,127,.05))"><table style="width:100%"><thead><tr><th class="l">Produit</th><th class="l">Famille</th><th>Fois</th><th>Qté</th><th>Jeté TTC</th><th>Au prix de vente</th></tr></thead><tbody>${P.map(p=>`<tr><td class="l" style="white-space:normal">${esc(p.nom)}</td><td class="l hist">${esc(p.fam)}</td><td>${p.n}</td><td>${n2.format(p.q)}</td><td>${eur2.format(p.ttc)}</td><td>${p.pv?eur2.format(p.pv):"—"}</td></tr>`).join("")}</tbody></table>${Object.keys(g.P).length>15?`<div class="hist" style="padding:4px 0 0">… les 15 plus gros sur ${Object.keys(g.P).length} produits</div>`:""}</td></tr>`:"")}).join("");
-  return `<div class="panel flush vtg" style="margin-top:12px">${band}<div class="scroll"><table><thead><tr><th class="l">Rayon</th><th class="l"></th><th>Jeté TTC</th><th>Part</th><th>Période d'avant</th><th>Manque à gagner</th><th>Produits</th></tr></thead><tbody>${rows}
+  return `<div class="panel flush vtg" style="margin-top:12px">${band}<div class="scroll"><table><thead><tr><th class="l">Rayon</th><th class="l"></th><th>Jeté TTC<br><span class="hist" style="font-weight:400;text-transform:none">${demPerTxt(A.deb,A.fin)}</span></th><th>Part</th><th>Jeté TTC<br><span class="hist" style="font-weight:400;text-transform:none">${demPerTxt(vtAdd(A.deb,-A.jours),vtAdd(A.deb,-1))}</span></th><th>Manque à gagner</th><th>Produits</th></tr></thead><tbody>${rows}
    <tr style="background:var(--hover,rgba(127,127,127,.07))"><td class="l"><b>TOTAL</b></td><td></td><td><b>${eur2.format(tot)}</b></td><td>100 %</td><td>${totP?eur2.format(totP)+" "+ev(tot,totP):"—"}</td><td><b>${eur2.format(totV)}</b></td><td></td></tr></tbody></table></div>
    <div class="hist" style="padding:6px 14px 10px;white-space:normal">Cliquez un rayon pour voir ses produits. <b>Manque à gagner</b> = quantité jetée × prix de vente actuel dans Videor : ce que ces produits auraient rapporté en caisse. Rayon pris dans la base articles Videor du ${esc(frDate(String(D.quand||"").slice(0,10)))} à ${esc(String(D.quand||"").slice(11,16))} (fournisseur Fruits et légumes = rayon Fruits et légumes).</div></div>`}
 function vDem(){const y=S.year,m=S.month,key=mkey(y,m),doc=S.mois[key]||{},st=monthStats(y,m);demCharger();setTimeout(demDedoublonner,0);
@@ -1263,7 +1265,7 @@ function vDem(){const y=S.year,m=S.month,key=mkey(y,m),doc=S.mois[key]||{},st=mo
   h+=`<div class="grid kpis kpis-s" style="margin-top:8px">
     <div class="kpi alert"><span class="lbl">Démarque</span><span class="v">${eur.format(A.dem)}</span><span class="d">N-1 : ${A.demN1?eur.format(A.demN1)+" "+evs(A.dem,A.demN1):"—"}</span></div>
     <div class="kpi"><span class="lbl">Part du CA</span><span class="v">${A.ca?pct(A.dem/A.ca):"—"}</span><span class="d">N-1 : ${A.caN1&&A.demN1?pct(A.demN1/A.caN1):"—"}</span></div>
-    <div class="kpi"><span class="lbl">Par jour</span><span class="v">${eur.format(A.dem/J)}</span><span class="d">Période d'avant : ${eur.format(A.demPrev/J)} ${evs(A.dem,A.demPrev)}</span></div>
+    <div class="kpi"><span class="lbl">Par jour</span><span class="v">${eur.format(A.dem/J)}</span><span class="d">${demPerTxt(vtAdd(A.deb,-J),vtAdd(A.deb,-1))} : ${eur.format(A.demPrev/J)} ${evs(A.dem,A.demPrev)}</span></div>
     <div class="kpi"><span class="lbl">Relevés</span><span class="v">${nRelP}</span><span class="d">${nRelP?"moyenne "+eur.format(A.dem/nRelP):""}</span></div>
     <div class="kpi"><span class="lbl">Produits jetés</span><span class="v">${nbRel?nbP:"—"}</span><span class="d">${nbRel?A.P.filter(p=>p.rel.size>=3).length+" jetés 3 fois ou plus":"détail à importer"}</span></div></div>`;
   const tab=(titre,sub,L,cols)=>`<div class="panel flush"><div class="band">${titre}${sub?` <span class="hist" style="color:inherit;opacity:.85">${sub}</span>`:""}</div><div class="scroll"><table><thead><tr><th class="l">Produit</th>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${L.length?L.map((p,i)=>`<tr><td class="l" style="white-space:normal"><span class="dmrk">${i+1}</span>${esc(p.nom)}</td>${cols.map(c=>`<td>${c[1](p)}</td>`).join("")}</tr>`).join(""):`<tr><td class="l hist" colspan="${cols.length+1}">Rien sur cette période</td></tr>`}</tbody></table></div></div>`;
