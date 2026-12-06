@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="229">
+<meta name="gm-version" content="230">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -522,7 +522,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=229;
+const APP_VERSION=230;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1215,6 +1215,42 @@ function demTauxHtml(fin,J){const W=Math.min(J,90),deb=vtAdd(fin,-(W-1)),V=demVe
   return `<div class="panel flush vtg" style="margin-top:12px">${band}${expl}<div class="scroll"><table><thead><tr><th class="l">Produit</th><th>Jeté</th><th>Vendu</th><th class="l" style="width:26%">Taux de perte</th><th>Montant jeté</th><th class="l">Conseil</th></tr></thead><tbody>
     ${L.length?L.map((p,i)=>`<tr><td class="l" style="white-space:normal"><span class="dmrk">${i+1}</span>${esc(p.nom)}</td><td>${n2.format(p.j)}</td><td>${p.v?n2.format(p.v):"<b style='color:var(--red)'>0</b>"}</td><td class="l"><span class="dmbar" style="max-width:120px"><i style="width:${(p.tx*100).toFixed(1)}%;background:${col(p.tx)}"></i></span> <b style="color:${col(p.tx)}">${pct(p.tx)}</b></td><td>${eur2.format(p.ttc)}</td><td class="l hist" style="white-space:normal">${!p.v?"Jamais vendu : arrêter ou changer":p.tx>=0.4?"Réduire fortement la commande":p.tx>=0.2?"Commander moins":p.tx>=0.1?"À surveiller":"Normal"}</td></tr>`).join(""):`<tr><td class="l hist" colspan="6">Aucun produit jeté plusieurs fois sur cette période</td></tr>`}
   </tbody></table></div><div class="hist" style="padding:6px 14px 10px">${V.nj} jour${V.nj>1?"s":""} de caisse · produits jetés au moins 2 fois ou pour 10 € ou plus · classés du plus fort taux au plus faible.</div></div>`}
+// v230 : DÉMARQUE PAR RAYON (+ manque à gagner) — rayon, famille et prix de vente de chaque produit pris dans la base articles Videor
+// que GESTAT envoie en ligne (table gesmar_ventes, magasin « <mag>.art », relue toutes les heures par la tâche du PC Videor). Lien par code Videor, sinon code-barres.
+const DEMA={k:"",etat:"",M:null,err:"",t:0,quand:""};
+function demArticles(){const k=S.store;if(!k)return DEMA;if(DEMA.k===k&&(DEMA.etat==="cours"||Date.now()-DEMA.t<30*60000))return DEMA;
+  Object.assign(DEMA,{k,etat:"cours",t:Date.now()});
+  (async()=>{const R=await vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(k+".art")+"&select=data")||[];
+    const P=R.map(x=>x.data).filter(Boolean);if(!P.length)return null;
+    const q=P.map(d=>d.quand).sort().pop(),Q=P.filter(d=>d.quand===q).sort((a,b)=>a.i-b.i),cols=Q[0].cols||[],ix=n=>cols.indexOf(n);
+    const iC=ix("CODE"),iE=ix("EAN"),iT=ix("TOUS_EAN"),iR=ix("RAYON"),iF=ix("FAMILLE"),iP=ix("PV_TTC"),iFo=ix("FOURNISSEUR"),M={};
+    for(const d of Q)for(const r of d.rows||[]){let ray=String(r[iR]||"").trim()||"(sans rayon)";const fo=iFo>=0?String(r[iFo]||""):"";
+      if(/FRUITS?\s*(ET\s*)?L[EÉ]GUMES?/i.test(fo))ray="FRUITS ET LEGUMES"; // même règle que GESTAT : tout le fournisseur n° 2 = rayon Fruits et légumes
+      const a={ray,fam:String(r[iF]||"").trim(),pv:+r[iP]||0};const add=z=>{z=demZ(z);if(z&&!M[z])M[z]=a};
+      if(iC>=0){const c=demZ(r[iC]);if(c)M["c"+c]=a}add(r[iE]);if(iT>=0)String(r[iT]||"").split(/[^0-9]+/).forEach(add)}
+    return{M,quand:q}})()
+  .then(r=>{if(DEMA.k!==k)return;if(!r)Object.assign(DEMA,{etat:"vide",M:null,t:Date.now()});else Object.assign(DEMA,{etat:"ok",M:r.M,quand:r.quand,t:Date.now()})})
+  .catch(e=>{if(DEMA.k===k)Object.assign(DEMA,{etat:"err",err:e.message||String(e),t:Date.now()})})
+  .finally(()=>{if(S.tab==="dem")render()});
+  return DEMA}
+const demArt=l=>{const M=DEMA.M;if(!M)return null;return M["c"+demZ(l[1])]||M[demZ(l[0])]||null};
+function demRayons(A){const R={};const per=(r,inP)=>{for(const l of r.l||[]){const a=demArt(l),k=a?a.ray:"(produit inconnu de la base)",g=R[k]||(R[k]={k,ttc:0,pttc:0,pv:0,q:0,P:{},sansPv:0});
+      if(inP){g.ttc+=l[4];g.q+=l[3];if(a&&a.pv>0)g.pv+=a.pv*l[3];else g.sansPv++;const pk=demCle(l),p=g.P[pk]||(g.P[pk]={nom:l[2],fam:a?a.fam:"",n:0,q:0,ttc:0,pv:0});p.n++;p.q+=l[3];p.ttc+=l[4];if(a&&a.pv>0)p.pv+=a.pv*l[3]}else g.pttc+=l[4]}};
+  const pDeb=vtAdd(A.deb,-A.jours),pFin=vtAdd(A.deb,-1);
+  for(const r of Object.values(DEMD.rel||{})){if(r.date>=A.deb&&r.date<=A.fin)per(r,true);else if(r.date>=pDeb&&r.date<=pFin)per(r,false)}
+  return Object.values(R).filter(g=>g.ttc||g.pttc).sort((a,b)=>b.ttc-a.ttc)}
+function demRayonsHtml(A){const D=demArticles(),band=`<div class="band">Démarque par rayon <span class="hist" style="color:inherit;opacity:.85">montant jeté (prix d'achat TTC) et manque à gagner (au prix de vente)</span></div>`;
+  if(D.etat==="cours"&&!D.M)return `<div class="panel flush vtg" style="margin-top:12px">${band}<div class="empty-state" style="padding:14px">Lecture de la base articles Videor…</div></div>`;
+  if(!D.M)return `<div class="panel flush vtg" style="margin-top:12px">${band}<div class="empty-state" style="padding:14px">${D.etat==="err"?"Base articles indisponible : "+esc(/connect|G20|401|403/i.test(D.err)?"connectez ce PC avec l'identifiant G20.":D.err):"La base articles Videor n'est pas encore en ligne pour ce magasin (elle est envoyée par GESTAT depuis le PC Videor)."}</div></div>`;
+  const G=demRayons(A);if(!G.length)return "";
+  const tot=G.reduce((t,g)=>t+g.ttc,0),totP=G.reduce((t,g)=>t+g.pttc,0),totV=G.reduce((t,g)=>t+g.pv,0),max=Math.max(...G.map(g=>g.ttc),1),op=S.demRayOpen||"";
+  const ev=(a,b)=>{if(!b)return a?'<span class="hist">nouveau</span>':"—";const e=(a-b)/b;return `<span style="color:${e>0?"var(--red)":"var(--green)"}">${e>0?"+":""}${pct(e)}</span>`};
+  const rows=G.map(g=>{const o=op===g.k,P=Object.values(g.P).sort((a,b)=>b.ttc-a.ttc).slice(0,15);
+    return `<tr class="dmclk" data-dmray="${esc(g.k)}"><td class="l" style="white-space:normal"><span class="dmtw">${o?"▾":"▸"}</span><b>${esc(g.k)}</b></td><td class="l" style="width:22%"><span class="dmbar" style="max-width:160px"><i style="width:${(g.ttc/max*100).toFixed(1)}%;background:var(--red)"></i></span></td><td><b>${eur2.format(g.ttc)}</b></td><td>${pct(tot?g.ttc/tot:0)}</td><td>${g.pttc?eur2.format(g.pttc)+" "+ev(g.ttc,g.pttc):(g.ttc?'<span class="hist">nouveau</span>':"—")}</td><td>${g.pv?eur2.format(g.pv):"—"}</td><td>${Object.keys(g.P).length}</td></tr>`+
+     (o?`<tr><td colspan="7" style="padding:0 0 8px 26px;background:var(--hover,rgba(127,127,127,.05))"><table style="width:100%"><thead><tr><th class="l">Produit</th><th class="l">Famille</th><th>Fois</th><th>Qté</th><th>Jeté TTC</th><th>Au prix de vente</th></tr></thead><tbody>${P.map(p=>`<tr><td class="l" style="white-space:normal">${esc(p.nom)}</td><td class="l hist">${esc(p.fam)}</td><td>${p.n}</td><td>${n2.format(p.q)}</td><td>${eur2.format(p.ttc)}</td><td>${p.pv?eur2.format(p.pv):"—"}</td></tr>`).join("")}</tbody></table>${Object.keys(g.P).length>15?`<div class="hist" style="padding:4px 0 0">… les 15 plus gros sur ${Object.keys(g.P).length} produits</div>`:""}</td></tr>`:"")}).join("");
+  return `<div class="panel flush vtg" style="margin-top:12px">${band}<div class="scroll"><table><thead><tr><th class="l">Rayon</th><th class="l"></th><th>Jeté TTC</th><th>Part</th><th>Période d'avant</th><th>Manque à gagner</th><th>Produits</th></tr></thead><tbody>${rows}
+   <tr style="background:var(--hover,rgba(127,127,127,.07))"><td class="l"><b>TOTAL</b></td><td></td><td><b>${eur2.format(tot)}</b></td><td>100 %</td><td>${totP?eur2.format(totP)+" "+ev(tot,totP):"—"}</td><td><b>${eur2.format(totV)}</b></td><td></td></tr></tbody></table></div>
+   <div class="hist" style="padding:6px 14px 10px;white-space:normal">Cliquez un rayon pour voir ses produits. <b>Manque à gagner</b> = quantité jetée × prix de vente actuel dans Videor : ce que ces produits auraient rapporté en caisse. Rayon pris dans la base articles Videor du ${esc(frDate(String(D.quand||"").slice(0,10)))} à ${esc(String(D.quand||"").slice(11,16))} (fournisseur Fruits et légumes = rayon Fruits et légumes).</div></div>`}
 function vDem(){const y=S.year,m=S.month,key=mkey(y,m),doc=S.mois[key]||{},st=monthStats(y,m);demCharger();setTimeout(demDedoublonner,0);
   const t=todayISO(),finM=dayISO(y,m,new Date(y,m+1,0).getDate()),fin=finM<t?finM:t,PER=S.demPer||90,J=PER==="m"?+fin.slice(8,10):PER; // v203-v204 : « Mois » (le mois choisi au-dessus : du 1er à aujourd'hui ou à la fin du mois) à la place de « 30 jours »
   // v190 : ordre voulu par le gérant : bandeau d'import, période, 5 pastilles, les plus jetés (montant / souvent), 12 derniers mois (graphique), tous les relevés en bas
@@ -1237,7 +1273,8 @@ function vDem(){const y=S.year,m=S.month,key=mkey(y,m),doc=S.mois[key]||{},st=mo
   else{const cur=A.P.filter(p=>p.rel.size);
     const topM=cur.slice().sort((a,b)=>b.ttc-a.ttc).slice(0,20),topF=cur.slice().sort((a,b)=>b.rel.size-a.rel.size||b.ttc-a.ttc).slice(0,20);
     h+=`<div class="grid two vtg" style="margin-top:12px">${tab("Les plus jetés en montant","",topM,[["Fois",p=>p.rel.size],["Qté",p=>n2.format(p.q)],["Montant TTC",p=>eur2.format(p.ttc)],["Part",p=>pct(A.tot?p.ttc/A.tot:0)]])}
-      ${tab("Jetés le plus souvent","nombre de relevés",topF,[["Fois",p=>`<b>${p.rel.size}</b>`],["Rythme",p=>frq(p)],["Montant TTC",p=>eur2.format(p.ttc)],["Dernière",p=>frDate(p.last).slice(0,5)]])}</div>`}
+      ${tab("Jetés le plus souvent","nombre de relevés",topF,[["Fois",p=>`<b>${p.rel.size}</b>`],["Rythme",p=>frq(p)],["Montant TTC",p=>eur2.format(p.ttc)],["Dernière",p=>frDate(p.last).slice(0,5)]])}</div>`;
+    h+=demRayonsHtml(A)} // v230 : démarque par rayon + manque à gagner
   // 12 derniers mois vs N-1 : graphique en barres verticales (du bas vers le haut)
   const mo=[];for(let i=11;i>=0;i--){const d=new Date(+fin.slice(0,4),+fin.slice(5,7)-1-i,1),k=mkey(d.getFullYear(),d.getMonth()),k1=mkey(d.getFullYear()-1,d.getMonth()),sm=kk=>{const dd=S.mois[kk];return(Array.isArray(dd&&dd.demarque)?dd.demarque:[]).reduce((t,x)=>t+(+x.montant||0),0)};
     mo.push([["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."][d.getMonth()]+" "+String(d.getFullYear()).slice(2),sm(k),sm(k1),d.getMonth(),d.getFullYear()])}
@@ -1268,6 +1305,7 @@ function demGraphe(mo){const W=1000,H=270,pl=46,pr=10,pt=26,pb=34,cw=(W-pl-pr)/m
     g+=`<text x="${cx}" y="${H-pb+18}" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity=".75">${x[0]}</text>`});
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;min-width:520px" role="img" aria-label="Démarque des 12 derniers mois">${g}</svg>
   <div class="hist" style="display:flex;gap:16px;justify-content:center;margin-top:4px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--red);vertical-align:middle"></i> cette année</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:currentColor;opacity:.22;vertical-align:middle"></i> année d'avant</span></div>`}
+document.addEventListener("click",e=>{const rb=e.target.closest("[data-dmray]");if(rb){S.demRayOpen=S.demRayOpen===rb.dataset.dmray?"":rb.dataset.dmray;render();return}});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-demopen],[data-dmper]");if(!b||e.target.closest("button[data-demask],button[data-demdel]"))return;
   if(b.dataset.dmper){S.demPer=b.dataset.dmper==="m"?"m":+b.dataset.dmper;render();return}
   S.demOpen=S.demOpen===b.dataset.demopen?null:b.dataset.demopen;render()});
