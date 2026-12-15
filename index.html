@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="234">
+<meta name="gm-version" content="235">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -525,7 +525,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=234;
+const APP_VERSION=235;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1769,6 +1769,7 @@ const FAC=(()=>{
     if(segs.slice(0,-1).some(s=>/^RELEV/i.test(nk(s))))return"Relevé (copie des factures)";
     if(segs.slice(0,-1).some(s=>/^(BL|BLS|BONSDELIVRAISON|BONDELIVRAISON)$/.test(nk(s))))return"Bon de livraison (dossier BL)"; // v173 : CLAMART SAINT PRIM\bl, FDG\BL
     if(/^(BONDE|BL\d|BLC|001BLC|EXTRAIT|RIB|COMMANDE|RELEV|CRFMARKET)/.test(N)||/RIB$/.test(N)||/BONDELIVRAISON|BONDECOMPTAGE|BONDEDEPOT/.test(N)||/[-_ ]BL[-_ ]/i.test(nom))return"Bon de livraison, relevé ou autre document"; // v173 : « SAINTPRIM PARIS-BL-302656 », « FDG_BL_… »
+    if(/(^|[-_ .])releves?([-_ .]|\d|$)/i.test(nom.normalize("NFD").replace(/[\u0300-\u036f]/g,"")))return"Relevé (récapitulatif de factures déjà reçues)"; // v235 : « SAINTPRIM PARIS-releve-9672.pdf »
     if(/REFUSE/.test(N))return"Livraison refusée"; // v173 : « Seeberger erreur-livraison refusée »
     return null}
   const copieDe=nom=>/ - Copie( \(\d+\))?(\.[a-z]+)$/i.test(nom)?nom.replace(/ - Copie( \(\d+\))?(\.[a-z]+)$/i,"$2"):null;
@@ -1879,6 +1880,8 @@ const FAC=(()=>{
     if(nk(four)==="DIAPAR"||/^FACT-(EPIC|FRAIS)-/i.test(nom))return Object.assign(base,diapar(rel,nom,T,L));
     // v173 : preuve de virement de la banque (CLAMART : « Cyber+ Entreprise | Gérer les virements ») rangée avec les factures : ce n'est pas une facture
     if(base.texte&&/Statut du virement|G[ée]rer les virements|Motifs? du virement/i.test(T)&&!/NET\s*[AÀ]\s*PAYER|TOTAL\s*T\.?\s*T\.?\s*C/i.test(T))return Object.assign(base,{fournisseur:four,type:"virement",nonFacture:"Preuve de virement (pas une facture)",verif:[],date:null,total:null,lignes:[]});
+    // v235 : relevé fournisseur (« RELEVE », « N° Releve ») = liste de factures déjà reçues une par une : pas une facture
+    if(base.texte&&/(^|\n)\s*REL[EÉ]VE\s*($|\n)/i.test(T)&&/N\S{0,2}\s*Rel[eé]v[eé]/i.test(T))return Object.assign(base,{fournisseur:four,type:"releve",nonFacture:"Relevé (récapitulatif de factures déjà reçues)",verif:[],date:null,total:null,lignes:[]});
     const r=Object.assign(base,{fournisseur:four,type:"facture",verif:[],date:ni.date||null,total:null,source:"pdf"});
     // v173 : année fausse dans le nom (« FDG 13.01.25 » pour un avoir du 13/01/2026) : si le PDF porte le même jour/mois dans l'année du dossier, on prend cette date
     if(r.date&&base.annee&&+r.date.slice(0,4)<base.annee&&base.texte){const re=new RegExp("(^|\\D)"+r.date.slice(8,10)+"[/.\\-]"+r.date.slice(5,7)+"[/.\\-](?:"+base.annee+"|"+String(base.annee).slice(2)+")(?!\\d)");
