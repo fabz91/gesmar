@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="235">
+<meta name="gm-version" content="236">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -525,7 +525,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=235;
+const APP_VERSION=236;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1469,7 +1469,8 @@ function avMail(id){const a=S.avoirs.find(x=>x.id===id);if(!a)return;
   if(!to){toast(`Pas de mail pour ${nom} : remplissez « Mail (avoir auto) » dans l'onglet Fournisseurs`);return}
   const objet=`Demande d'avoir - ${storeNom()}${a.facture?" - Facture n° "+a.facture:""}`;
   const corps=`Bonjour,\n\nMerci de bien vouloir nous faire un avoir pour :\n\n${avTexte(a)}\n\nCordialement,\nG20 ${storeNom()}`;
-  const url="https://outlook.live.com/mail/0/deeplink/compose?to="+encodeURIComponent(to)+"&subject="+encodeURIComponent(objet)+"&body="+encodeURIComponent(corps);
+  const url=(S.store==="clamart"?"https://outlook.office.com/mail/deeplink/compose?to=":"https://outlook.live.com/mail/0/deeplink/compose?to=") // v236 : Clamart = boîte Microsoft 365 professionnelle (clamart.onmicrosoft.com), Bredis = Outlook.com
+    +encodeURIComponent(to)+"&subject="+encodeURIComponent(objet)+"&body="+encodeURIComponent(corps);
   window.open(url,"_blank");toast("Outlook s'ouvre avec le mail prêt : relisez puis cliquez sur Envoyer")}
 async function setStatut(id,st){const a=S.avoirs.find(x=>x.id===id);if(!a)return;const t=todayISO();
   /* v207 (demande du gérant, 24/11) : bouton « Accepter » remis dans Déclaration. Une déclaration acceptée à la main (accMain) est reliée toute seule
