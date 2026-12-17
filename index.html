@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="250">
+<meta name="gm-version" content="251">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=250;
+const APP_VERSION=251;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1172,8 +1172,8 @@ function demCharger(){const k=S.store;if(DEMD.k===k&&(DEMD.etat==="cours"||Date.
 function demToutes(){const o=[];Object.values(S.mois).forEach(d=>(Array.isArray(d&&d.demarque)?d.demarque:[]).forEach(x=>{if(x&&x.date)o.push(x)}));return o}
 function demGros(x){if(!(+x.montant>0))return false;const v=demToutes().filter(y=>y.videor&&+y.montant>0).map(y=>+y.montant).sort((a,b)=>a-b);if(v.length<8)return false;const med=v[Math.floor(v.length/2)];return +x.montant>=Math.max(3*med,med+300)}
 function demLignesHtml(R){const L=R.l.slice().sort((a,b)=>b[4]-a[4]);
-  return `<tr class="dmdet"><td colspan="5" style="padding:4px 14px 12px 34px"><table class="dmin"><thead><tr><th class="l">Produit</th><th class="l">Code-barres</th><th>Qté</th><th>Montant TTC</th><th>Déjà jeté</th></tr></thead><tbody>
-    ${L.map(l=>{const P=demProduits(),k=demCle(l),p=P[k],n=p?p.rel.size:1;return `<tr><td class="l">${esc(l[2])}</td><td class="l hist">${esc(l[0]||l[1]||"")}</td><td>${n2.format(l[3])}</td><td>${eur2.format(l[4])}</td><td>${n>1?`<span class="dmtag" style="background:rgba(245,158,11,.18);color:var(--text)">${n} fois</span>`:"1re fois"}</td></tr>`}).join("")}</tbody></table></td></tr>`}
+  return `<tr class="dmdet"><td colspan="5" style="padding:4px 14px 12px 34px"><table class="dmin"><thead><tr><th class="l">Produit</th><th class="l">Code-barres</th><th class="l">Réf. fournisseur</th><th>Qté</th><th>Montant TTC</th><th>Déjà jeté</th></tr></thead><tbody>
+    ${(demArticles(),"")}${L.map(l=>{const P=demProduits(),k=demCle(l),p=P[k],n=p?p.rel.size:1,a=demArt(l),e0=String(l[0]||"").trim(),ean=e0.length>=8?e0:(a&&a.ean)||e0; /* v251 : le relevé Videor donne le code article Videor (4-5 chiffres), pas le code-barres */ return `<tr><td class="l">${esc(l[2])}</td><td class="l hist">${esc(ean||"—")}</td><td class="l hist">${esc((a&&a.rf)||"—")}</td><td>${n2.format(l[3])}</td><td>${eur2.format(l[4])}</td><td>${n>1?`<span class="dmtag" style="background:rgba(245,158,11,.18);color:var(--text)">${n} fois</span>`:"1re fois"}</td></tr>`}).join("")}</tbody></table></td></tr>`}
 // v233 : un même produit peut arriver avec deux codes-barres différents (ou une ligne sans code-barres) dans les relevés Videor :
 // on regroupe toutes les lignes qui partagent le code-barres, le code article OU le libellé (même libellé = même produit)
 let DEMK=null;
@@ -1237,10 +1237,10 @@ function demArticles(){const k=S.store;if(!k)return DEMA;if(DEMA.k===k&&(DEMA.et
   (async()=>{const R=await vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(k+".art")+"&select=data")||[];
     const P=R.map(x=>x.data).filter(Boolean);if(!P.length)return null;
     const q=P.map(d=>d.quand).sort().pop(),Q=P.filter(d=>d.quand===q).sort((a,b)=>a.i-b.i),cols=Q[0].cols||[],ix=n=>cols.indexOf(n);
-    const iC=ix("CODE"),iE=ix("EAN"),iT=ix("TOUS_EAN"),iR=ix("RAYON"),iF=ix("FAMILLE"),iP=ix("PV_TTC"),iFo=ix("FOURNISSEUR"),M={};
+    const iC=ix("CODE"),iE=ix("EAN"),iT=ix("TOUS_EAN"),iR=ix("RAYON"),iF=ix("FAMILLE"),iP=ix("PV_TTC"),iFo=ix("FOURNISSEUR"),iRf=ix("REF_FOURNISSEUR"),M={};
     for(const d of Q)for(const r of d.rows||[]){let ray=String(r[iR]||"").trim()||"(sans rayon)";const fo=iFo>=0?String(r[iFo]||""):"";
       if(/FRUITS?\s*(ET\s*)?L[EÉ]GUMES?/i.test(fo))ray="FRUITS ET LEGUMES"; // même règle que GESTAT : tout le fournisseur n° 2 = rayon Fruits et légumes
-      const a={ray,fam:String(r[iF]||"").trim(),pv:+r[iP]||0};const add=z=>{z=demZ(z);if(z&&!M[z])M[z]=a};
+      const a={ray,fam:String(r[iF]||"").trim(),pv:+r[iP]||0,ean:iE>=0?String(r[iE]||"").trim():"",rf:iRf>=0?String(r[iRf]||"").trim():""}; // v251 : vrai code-barres (EAN) et réf. fournisseur (code DIAPAR à 6 chiffres) pour le détail des relevésconst add=z=>{z=demZ(z);if(z&&!M[z])M[z]=a};
       if(iC>=0){const c=demZ(r[iC]);if(c)M["c"+c]=a}add(r[iE]);if(iT>=0)String(r[iT]||"").split(/[^0-9]+/).forEach(add)}
     return{M,quand:q}})()
   .then(r=>{if(DEMA.k!==k)return;if(!r)Object.assign(DEMA,{etat:"vide",M:null,t:Date.now()});else Object.assign(DEMA,{etat:"ok",M:r.M,quand:r.quand,t:Date.now()})})
