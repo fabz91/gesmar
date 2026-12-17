@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="252">
+<meta name="gm-version" content="253">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=252;
+const APP_VERSION=253;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2794,7 +2794,13 @@ function facRelLocal(rel,V){const l=String(rel||"").replace(/\\/g,"/").toLowerCa
   for(let i=0;i<p.length;i++){const suf=p.slice(i).join("/"),c=bas.filter(([,s])=>s===suf||s.endsWith("/"+suf)||suf.endsWith("/"+s));
     if(c.length===1)return c[0][0];if(c.length>1)return null}
   return null}
-async function facOuvrirPdf(rel){if(String(rel).startsWith("@diapar/")){toast("PDF téléchargé de l'intranet DIAPAR par GES : il est dans le dossier %APPDATA%\\GES\\DIAPAR de ce PC (Relève DIAPAR… → Ouvrir le dossier). Fichier : "+String(rel).split("/").pop(),15000);return}
+// v253 : PDF reçu de l'intranet DIAPAR par GES : affiché dans une fenêtre de GESMAR (avant : seulement un message « il est dans %APPDATA%\\GES\\DIAPAR »)
+async function facOuvrirDiapar(rel){const nom=String(rel).split("/").pop();
+  if(!FAC_DIAPAR[rel]&&window.gesDiapar&&window.gesDiapar.documents){try{const D=await window.gesDiapar.documents(S.store)||[];const d=D.find(x=>x&&x.f===nom);if(d)FAC_DIAPAR[rel]={mag:S.store,id:d.id}}catch(e){}}
+  if(!FAC_DIAPAR[rel]){toast("PDF DIAPAR introuvable sur ce PC ("+nom+") : il a été reçu par la relève DIAPAR d'un autre PC. Ouvrez-le depuis le PC du magasin.",12000);return}
+  const o=document.createElement("div");o.className="facov";o.innerHTML=`<div class="facbox" style="max-width:900px"><div class="band">${esc(nom)}<button class="pillbtn" data-dpx="1">Fermer</button></div><div id="dpPdf" style="padding:12px;max-height:80vh;overflow:auto"></div></div>`;
+  o.addEventListener("click",e=>{if(e.target===o||e.target.closest("[data-dpx]"))o.remove()});document.body.appendChild(o);await facPdfDans(rel,o.querySelector("#dpPdf"))}
+async function facOuvrirPdf(rel){if(String(rel).startsWith("@diapar/")){if(window.gesDiapar)return facOuvrirDiapar(rel);toast("PDF reçu de l'intranet DIAPAR par GES sur le PC du magasin : ouvrez-le depuis ce PC-là.",12000);return}
   const V=await facRelsLocaux(),loc=facRelLocal(rel,V);
   if(!loc){let dos="";try{dos=await window.api.facDossier()}catch(e){}
     const mg=String(storeNom()||""),nz=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/gi,"").toUpperCase(),autre=dos&&mg&&!nz(dos).includes(nz(mg));
