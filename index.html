@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="244">
+<meta name="gm-version" content="245">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=244;
+const APP_VERSION=245;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1758,6 +1758,10 @@ const FAC=(()=>{
         out.push({p:pi+1,t:s})}});
     return out}
   const iso=(d,m,y)=>{y=+y;if(y<100)y+=2000;d=+d;m=+m;if(!(d>=1&&d<=31&&m>=1&&m<=12&&y>=2000&&y<=2100))return null;return y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0")};
+  // v245 : nom DIAPAR « FACT-EPIC-261210-… » = AAMMJJ ; les anciens fichiers (dossier 2024 de BREDIS : « FACT-FRAIS-300124-… ») sont en JJMMAA.
+  // On garde AAMMJJ sauf si l'année est impossible (plus d'un an après l'année du dossier, ou dans le futur) et que JJMMAA donne une date possible.
+  function diaparDate(a,b,c,rel){const an=annee(rel||"")||new Date().getFullYear(),lim=new Date().getFullYear()+1,d1=iso(c,b,a),y1=d1?+d1.slice(0,4):0;
+    if(d1&&y1<=Math.min(an+1,lim))return d1;const d2=iso(a,b,c);if(d2&&+d2.slice(0,4)<=Math.min(an+1,lim))return d2;return d1}
   // Nom de fichier de la comptable : « CDPO 20.07.26 845.07€.pdf », « ISLA 09.12.25-58.24€ », « SAINTPRIM 20.01.2026 3745.54€ »
   function nomInfo(nom){const n=String(nom).replace(/#U20ac/gi,"€").replace(/\.[a-z0-9]+$/i,"");
     const m=n.match(/(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{2,4})(?!\d)\s*(?:(-?\s?\d+(?:[.,]\d{1,2})?)\s*€?)?/);
@@ -1815,7 +1819,7 @@ const FAC=(()=>{
       if(m){const ht=+m[3]/100;out.push({code:m[1],libelle:m[2].replace(/\s+\S*\*$/,"").trim(),ht,ttc:Math.round(ht*(TVA_CODE[m[4]]||1)*100)/100})}}
     return out}
   function diapar(rel,nom,T,L){const m=nom.match(/FACT-(EPIC|FRAIS)-(\d\d)(\d\d)(\d\d)-(\d+)/i)||nom.match(/AVOIR-(EPIC|FRAIS)-.*?-\s*(\d\d)(\d\d)(\d\d)-(\d+)/i),r={fournisseur:"DIAPAR",verif:[]};
-    if(m){r.date=iso(m[4],m[3],m[2]);r.numero=m[5];r.rayon=m[1].toUpperCase()}else{r.verif.push("Nom de fichier DIAPAR inhabituel")}
+    if(m){r.date=diaparDate(m[2],m[3],m[4],rel);r.numero=m[5];r.rayon=m[1].toUpperCase()}else{r.verif.push("Nom de fichier DIAPAR inhabituel")}
     const E=eurs(T),pos=triple(E.filter(e=>!e.neg).map(e=>e.v)),neg=triple(E.filter(e=>e.neg).map(e=>e.v));
     // Une facture peut contenir une partie « avoirs » déjà déduite de son total ; un document d'avoir seul n'a que des montants négatifs
     const avoir=pos==null&&neg!=null;r.type=avoir?"avoir":"facture";
@@ -1892,7 +1896,8 @@ const FAC=(()=>{
     // v106 : facture modèle du fournisseur (montant TTC et date repérés par le texte écrit juste avant)
     const mm=mod&&base.texte&&typeof modLire==="function"?modLire(L,mod.mt,"n"):null,md=mod&&base.texte&&typeof modLire==="function"?modLire(L,mod.dt,"d"):null;
     if(!r.date&&md)r.date=md;
-    if(!r.date){const d=T.match(/(\d\d)\/(\d\d)\/(20\d\d|\d\d)\b/);if(d)r.date=iso(d[1],d[2],d[3]);if(r.date)r.verif.push("Date prise dans le PDF")}
+    if(!r.date){const lim=facLimFutur(),D=[...T.matchAll(/(\d\d)\/(\d\d)\/(20\d\d|\d\d)\b/g)].map(d=>iso(d[1],d[2],d[3])).filter(Boolean); // v245 : la première date pas dans le futur (VANDEMOORTELE : l'échéance du 31/01/27 était prise pour la date de facture)
+      r.date=D.find(d=>d<=lim)||D[0]||null;if(r.date)r.verif.push("Date prise dans le PDF")}
     const mc=base.texte?(mm!=null?mm:motCle(L)):null;
     if(!base.texte){const ph=/\.(jpe?g|png)$/i.test(nom)?"Photo":"PDF scanné";r.total=ni.montant;r.source="nom";r.verif.push(ni.montant!=null?ph+" : montant pris du nom du fichier":ph+", sans montant dans le nom : à remplir")}
     else if(ni.montant!=null&&contient(T,ni.montant))r.total=ni.montant;
@@ -1915,7 +1920,7 @@ const FAC=(()=>{
       const fo=T.match(/Fact\.?\s*origine\s*:?\s*([0-9A-Z]{4,})/i)||T.match(/issu\s+de\s+la\s+facture\s*:?\s*(\d{4,})/i)||T.match(/BDL\s*N\S*\s*(\d{4,})/i);if(fo)r.factureOrigine=fo[1]}
     if(r.type==="avoir")r.avoirs=[{code:"",libelle:"",ht:null,ttc:Math.abs(r.total||0),codes:base.texte?[...new Set((T.match(/\b\d{6,13}\b/g)||[]))].slice(0,30):[]}];
     return r}
-  return{avoirsDiapar,nk,num,lignes,nomInfo,ignorer,copieDe,dossier,annee,marchandise,estMois,magasin,analyser,contient,triple,eurs,parBL,repartir}
+  return{avoirsDiapar,nk,num,lignes,nomInfo,ignorer,copieDe,dossier,annee,marchandise,estMois,magasin,analyser,contient,triple,eurs,parBL,repartir,diaparDate}
 })();
 
 /* ---------- v86 : bouton « Factures » (lecture des PDF du dossier OneDrive) ----------
@@ -1925,7 +1930,9 @@ const FAC=(()=>{
 const FAC_API=()=>!!(window.api&&typeof window.api.facLister==="function");
 const FAC_ALIAS={VANDERMOORTELE:"CROUSTICO",VANDEMOORTELE:"CROUSTICO",ISLAMONDIAL:"ISLA",ISLADELICE:"ISLA",LEBATISTOU:"BATISTOU",LUCIENGEORGELIN:"LUCIEN",SAINTPRIMPARIS:"SAINT PRIM",SAINTPRIM:"SAINT PRIM"};
 const facKey=s=>{let h=5381,h2=52711;s=String(s);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h=(h*33)^c;h2=(h2*31)^c}return"f"+(h>>>0).toString(36)+(h2>>>0).toString(36)};
-const facNomDate=nom=>{const m=String(nom).match(/FACT-(?:EPIC|FRAIS)-(\d\d)(\d\d)(\d\d)-/i)||String(nom).match(/AVOIR-(?:EPIC|FRAIS)-.*?-\s*(\d\d)(\d\d)(\d\d)-/i);if(m)return"20"+m[1]+"-"+m[2]+"-"+m[3];return FAC.nomInfo(nom).date||null};
+// v245 : limite « futur » : une date lue au-delà de aujourd'hui + 20 jours est forcément fausse (échéance, nom de fichier mal lu…)
+const facLimFutur=()=>{const l=new Date();l.setDate(l.getDate()+20);return l.getFullYear()+"-"+String(l.getMonth()+1).padStart(2,"0")+"-"+String(l.getDate()).padStart(2,"0")};
+const facNomDate=(nom,rel)=>{const m=String(nom).match(/FACT-(?:EPIC|FRAIS)-(\d\d)(\d\d)(\d\d)-/i)||String(nom).match(/AVOIR-(?:EPIC|FRAIS)-.*?-\s*(\d\d)(\d\d)(\d\d)-/i);if(m)return FAC.diaparDate(m[1],m[2],m[3],rel);return FAC.nomInfo(nom).date||null};
 const facDepart=()=>(S.facReg&&S.facReg.depart)||null;
 // v87 : import automatique (par défaut) : chaque lecture écrit tout de suite les nouvelles factures et avoirs lisibles.
 // Mode manuel de la v86 (liste à valider) : réglage reglages/factures.auto = false (bouton dans la fenêtre Factures).
@@ -1934,7 +1941,7 @@ const facAutoOn=()=>!(S.facReg&&S.facReg.auto===false);
 const saisieBloquee=()=>false; // v119 : la saisie n'est plus jamais bloquée (demande du gérant le 03/11) : on peut toujours taper à la main, l'import automatique continue
 // v92 : une facture prête = bon magasin, date et montant lus, pas datée d'avant le départ, et cases de la saisie vides
 // (ou déjà remplies avec exactement ce montant : facture déjà tapée à la main, on ne la rajoute pas)
-const facPret=r=>!r.doublonBL&&r.mag===S.store&&r.total!=null&&!!r.date&&!r.avant&&r.lignes&&r.lignes.length>0&&r.etatSaisie!=="diff";
+const facPret=r=>!r.doublonBL&&!r.futur&&r.mag===S.store&&r.total!=null&&!!r.date&&!r.avant&&r.lignes&&r.lignes.length>0&&r.etatSaisie!=="diff";
 let FAC_CACHE=null;
 function facCache(){if(!FAC_CACHE){try{FAC_CACHE=JSON.parse(rawLoad("gesmar-factures-cache")||"{}")||{}}catch(e){FAC_CACHE={}}}return FAC_CACHE}
 function facCacheSave(){try{rawSave("gesmar-factures-cache",JSON.stringify(FAC_CACHE||{}))}catch(e){}}
@@ -2135,9 +2142,9 @@ async function facScan(silent){
       if(!recu(f.rel)&&mailImp.has(FAC.nk(FAC.dossier(f.rel))+"|"+f.size)){ecartes.push({rel:f.rel,raison:"Déjà importée (reçue par mail ou par l'intranet DIAPAR avant la comptable)"});continue}
       const segs=f.rel.split("/"),nom=segs[segs.length-1],cp=FAC.copieDe(nom);
       // factures d'avant la mise en service : déjà saisies à la main, on ne les lit pas
-      const dn=facNomDate(nom),mt=new Date(f.mtime),miso=mt.getFullYear()+"-"+String(mt.getMonth()+1).padStart(2,"0")+"-"+String(mt.getDate()).padStart(2,"0");
+      const dn=facNomDate(nom,f.rel),mt=new Date(f.mtime),miso=mt.getFullYear()+"-"+String(mt.getMonth()+1).padStart(2,"0")+"-"+String(mt.getDate()).padStart(2,"0");
       // v93 : « Factures à partir du » = date de la facture (date du nom de fichier) ; sans date dans le nom : date de modification du fichier
-      const an=FAC.annee(f.rel),dnOk=dn&&!(an&&+dn.slice(0,4)<an); // v173 : année du nom plus ancienne que le dossier (souvent une faute de frappe) : on décide après lecture du PDF
+      const an=FAC.annee(f.rel),dnOk=dn&&!(an&&+dn.slice(0,4)<an)&&!(an&&+dn.slice(0,4)>an&&dn>facLimFutur()); // v245 : année du nom dans le futur et après celle du dossier (« KENZA 10.07.27 » dans 2024) : on se fie à la date du fichier // v173 : année du nom plus ancienne que le dossier (souvent une faute de frappe) : on décide après lecture du PDF
       if(dnOk?dn<dep:miso<dep)continue;
       // v108 : un « bon de livraison chiffré » (ex. LE BATISTOU : _001_BLC_…) est lu comme une facture si ce fournisseur a une facture modèle
       let ig=FAC.ignorer(f.rel);if(ig&&/^Bon de livraison/.test(ig)){const fm=S.fourn.find(x=>x.id===facFid(FAC.dossier(f.rel)));if(fm&&fm.modele)ig=null}
@@ -2147,12 +2154,12 @@ async function facScan(silent){
     let n=0;const res=[];
     for(const f of aLire){n++;const c=C[f.rel];let r;
       const fm=S.fourn.find(x=>x.id===facFid(FAC.dossier(f.rel))),mod=fm&&fm.modele||null,sig=mod?JSON.stringify([mod.mt,mod.dt]):"";
-      const img=/\.(jpe?g|png)$/i.test(f.rel),cv=c&&(c.v>=173||(FAC.nk(FAC.dossier(f.rel))==="DIAPAR"&&!/(^|\/)AVOIR-/i.test(f.rel)))&&!(c.r&&c.r.total==null&&(c.v||0)<183); // v183 : montant introuvable à l'ancienne lecture : relu (nouvelles étiquettes de montant) ; v173 : relecture une fois des factures fournisseurs (virements, années, avoirs DIAPAR)
+      const img=/\.(jpe?g|png)$/i.test(f.rel),futC=c&&(c.v||0)<245&&c.r&&[c.r.date].concat((c.r.lignes||[]).map(l=>l&&l.date)).some(d=>d&&String(d)>facLimFutur()),cv=c&&!futC&&(c.v>=173||(FAC.nk(FAC.dossier(f.rel))==="DIAPAR"&&!/(^|\/)AVOIR-/i.test(f.rel)))&&!(c.r&&c.r.total==null&&(c.v||0)<183); // v183 : montant introuvable à l'ancienne lecture : relu (nouvelles étiquettes de montant) ; v173 : relecture une fois des factures fournisseurs (virements, années, avoirs DIAPAR)
       if(c&&cv&&c.size===f.size&&c.mtime===f.mtime&&(c.sig||"")===sig)r=c.r;
-      else if(img){r=FAC.analyser(f.rel,[]);C[f.rel]={size:f.size,mtime:f.mtime,r,sig,v:183}}
+      else if(img){r=FAC.analyser(f.rel,[]);C[f.rel]={size:f.size,mtime:f.mtime,r,sig,v:245}}
       else{S.fac.prog="Lecture des factures : "+n+" / "+aLire.length;facRender();
         try{r=FAC.analyser(f.rel,await facItems(f.rel),mod)}catch(e){console.error(e);r=FAC.analyser(f.rel,[]);r.verif=["PDF illisible ("+(e&&e.message||"erreur")+")"].concat(r.verif||[])}
-        delete r.texteBrut;C[f.rel]={size:f.size,mtime:f.mtime,r,sig,v:183}}
+        delete r.texteBrut;C[f.rel]={size:f.size,mtime:f.mtime,r,sig,v:245}}
       const r2=Object.assign({},r);
       // v227 : montant impossible (ex. avoir de 2 401 808 € lu chez CLAMART le 31/10) : jamais écrit tout seul, la facture va dans « Factures à traiter »
       if(r2.total!=null&&Math.abs(r2.total)>(r2.type==="avoir"?FAC_MAX_AVOIR:FAC_MAX_FACT)){r2.verif=["Montant anormal ("+n2.format(r2.total)+" €) : vérifiez le PDF"].concat(r2.verif||[]);r2.montantLu=r2.total;r2.total=null}
@@ -2173,7 +2180,10 @@ async function facScan(silent){
       r.fid=FAC.nk(r.dossier)==="DIAPAR"?"diapar":facFid(r.dossier);
       r.nouveau=!r.fid;r.choix=old?old.choix:(r.fid||"__new__");
       r.avant=r.date&&r.date<dep;
-      r.ok=old?old.ok:(r.mag===S.store&&r.total!=null&&!!r.date&&!r.avant);
+      // v245 : date lue dans le futur (nom de fichier mal lu, date d'échéance prise pour la date de facture…) : jamais écrite seule dans la saisie
+      {const limI=facLimFutur();
+        const dF=[r.date].concat((r.lignes||[]).map(l=>l&&l.date)).filter(Boolean).find(d=>String(d)>limI);r.futur=!!dF;r.dateFutur=dF||null;if(r.futur&&!(r.verif||[]).some(v=>/dans le futur/.test(v)))r.verif=(r.verif||[]).concat("Date lue dans le futur ("+frDate(String(r.dateFutur))+") : à vérifier avant de classer")}
+      r.ok=old&&!r.futur?old.ok:(r.mag===S.store&&r.total!=null&&!!r.date&&!r.avant&&!r.futur);
       r.saisi=old&&old.saisi!=null?old.saisi:null;
       // case déjà remplie dans la saisie : le montant s'ajoutera (ex. facture déjà tapée à la main)
       // v92 : état des cases de la saisie : vides, déjà égales au montant (déjà tapée à la main), ou remplies avec autre chose
@@ -2327,21 +2337,25 @@ async function facNettoyer227(){if(FAC_NET227||!S.db||!S.store||!S.facReg||S.fac
     if(noms.length)toast("Avoirs anormaux supprimés : "+noms.join(", "),15000)}
   catch(e){FAC_NET227=false;console.error(e)}}
 async function facNettoyer(L){
-  if(FAC_NET||!S.db||!S.store||!S.facReg||S.facReg.net211||facDossierMag()!==S.store||!S.facImp||!S.fourn.length)return;FAC_NET=true;
+  if(FAC_NET||!S.db||!S.store||!S.facReg||S.facReg.net245||facDossierMag()!==S.store||!S.facImp||!S.fourn.length)return;FAC_NET=true;
   try{try{if(typeof SYNC!=="undefined"&&SYNC.poll)await SYNC.poll()}catch(_){}
     const nk=FAC.nk,tail=String(L.root||"").split(/[\\/]/).filter(Boolean).slice(-1),dossiers=new Set();
     for(const g of (L.dirs||[])){const all=tail.concat(String(g.rel).split(/[\\/]/)),i=all.findIndex(x=>nk(x)==="FOURNISSEURS");if(i>=0&&all[i+1]&&!FAC.estMois(all[i+1]))dossiers.add(nk(all[i+1]))}
     for(const f of (L.files||[])){const all=tail.concat(String(f.rel).split(/[\\/]/).slice(0,-1)),i=all.findIndex(x=>nk(x)==="FOURNISSEURS");if(i>=0&&all[i+1]&&!FAC.estMois(all[i+1]))dossiers.add(nk(all[i+1]))}
     const rels=(S.fac&&S.fac.rels)||{},relDe=(k,x)=>x.r||rels[k]||"";
-    const mauvaises=Object.entries(S.facImp).filter(([k,x])=>x&&relDe(k,x)&&!FAC.marchandise(relDe(k,x),L.root));
-    if(!mauvaises.length){await S.db.doc(P("reglages/factures")).update({net211:true});S.facReg.net211=true;return}
+    // v245 : aussi les factures importées avec une date dans le futur (DIAPAR 2024 lues en 2030, échéances VANDEMOORTELE…) : retirées de la saisie, elles sont relues avec la bonne date
+    const lim=facLimFutur(),futur=x=>[x.d].concat((x.j||[]).map(c=>String(c).split("|")[0])).some(d=>d&&String(d)>lim);
+    const mauvaises=Object.entries(S.facImp).filter(([k,x])=>x&&((relDe(k,x)&&!FAC.marchandise(relDe(k,x),L.root))||(x.s==="i"&&futur(x))));
+    if(!mauvaises.length&&!S.fourn.some(f=>f&&!f.supprime&&(FAC.estMois(f.nom||"")||/\d\d\.\d\d\.\d\d/.test(f.nom||"")||/€/.test(f.nom||"")))){await S.db.doc(P("reglages/factures")).update({net211:true,net245:true});S.facReg.net211=true;S.facReg.net245=true;return}
     const bonnes=Object.entries(S.facImp).filter(([k,x])=>x&&x.s==="i"&&!mauvaises.some(([m])=>m===k));
     const liens=Object.assign({},S.facReg.liens||{});
     // cases de la saisie écrites par les mauvaises factures
     const couvert=new Set();mauvaises.forEach(([k,x])=>{if(x.s==="i"&&!x.dj)(x.j||[]).forEach(c=>couvert.add(c))});
     const cases=fid=>{const o=[];for(const[key,d]of Object.entries(S.mois))if(/^\d{4}-\d{2}$/.test(key)&&d&&d.jours)for(const[j,v]of Object.entries(d.jours)){const a=v&&v.achats&&v.achats[fid];if(a)o.push(key+"-"+j+"|"+fid)}return o};
     const aSupprimer=new Set();
-    for(const fid of new Set(mauvaises.map(([k,x])=>x.f).filter(Boolean))){const f=S.fourn.find(x=>x.id===fid);
+    // v245 : + fiches au nom de mois, de date ou de fichier (« NOVEMBRE », « 09.10.26 », « AD CARROSSERIE 05.11.26 1098.02€ ») créées par erreur
+    const faux=S.fourn.filter(f=>f&&!f.supprime&&(FAC.estMois(f.nom||"")||/\d\d\.\d\d\.\d\d/.test(f.nom||"")||/€/.test(f.nom||""))).map(f=>f.id);
+    for(const fid of new Set(mauvaises.map(([k,x])=>x.f).filter(Boolean).concat(faux))){const f=S.fourn.find(x=>x.id===fid);
       if(!f||fid==="diapar"||isRayon(f)||isParent(f))continue;
       if(dossiers.has(nk(f.nom))||Object.entries(liens).some(([k,v])=>v===fid&&dossiers.has(k)))continue; // vrai fournisseur de la comptable
       if(bonnes.some(([k,x])=>x.f===fid))continue;
@@ -2351,10 +2365,10 @@ async function facNettoyer(L){
     // corrections de la saisie, par mois
     const patchs={};const put=(date,col,v)=>{const key=date.slice(0,7),d=date.slice(8,10),P_=patchs[key]=patchs[key]||{};(P_[d]=P_[d]||{achats:{}}).achats[col]=v};
     for(const fid of aSupprimer)for(const c of cases(fid)){const[dt]=c.split("|");put(dt,fid,null)}
-    let nRet=0,nVerif=0;const gardees=new Set();
+    let nRet=0,nVerif=0;const gardees=new Set(),deja245={};
     for(const[k,x]of mauvaises){if(x.s!=="i"||x.dj||aSupprimer.has(x.f))continue;const J=x.j||[];if(!J.length)continue;
       if(J.length!==1){nVerif++;gardees.add(k);continue} // montant réparti sur plusieurs jours : on ne sait pas quoi enlever de chaque case
-      const[dt,col]=J[0].split("|"),doc=S.mois[dt.slice(0,7)],jr=doc&&doc.jours&&doc.jours[dt.slice(8,10)],cur=(jr&&jr.achats&&jr.achats[col])||0,v=Math.round((cur-(x.m||0))*100)/100;
+      const[dt,col]=J[0].split("|"),doc=S.mois[dt.slice(0,7)],jr=doc&&doc.jours&&doc.jours[dt.slice(8,10)],pk=dt+"|"+col,cur=pk in deja245?deja245[pk]:((jr&&jr.achats&&jr.achats[col])||0),v=Math.round((cur-(x.m||0))*100)/100;deja245[pk]=v; // v245 : deux factures dans la même case : on retire les deux
       put(dt,col,Math.abs(v)<0.005?null:v);nRet++}
     for(const[key,p]of Object.entries(patchs)){const doc=S.mois[key];if(!doc)continue;const up={jours:p};
       if(Array.isArray(doc.colonnes)&&doc.colonnes.some(id=>aSupprimer.has(id)))up.colonnes=doc.colonnes.filter(id=>!aSupprimer.has(id));
@@ -2366,12 +2380,15 @@ async function facNettoyer(L){
     // avoirs lus dans ces PDF ou chez ces fournisseurs
     for(const a of (S.avoirsAuto||[]).slice())if(aSupprimer.has(a.fournisseur)||mauvaises.some(([k])=>k===a.id&&!gardees.has(k)))await S.db.doc(P("avoirsAuto/"+a.id)).delete();
     // fiches des factures
-    for(const[k]of mauvaises)if(!gardees.has(k)){await S.db.doc(P("factures/"+k)).delete();delete S.facImp[k]}
+    // v245 : pas de la marchandise → gardée comme « ignorée » (un poste resté sur une ancienne version ne la réimporte pas) ; date dans le futur → fiche effacée, le PDF est relu avec la bonne date
+    for(const[k,x]of mauvaises)if(!gardees.has(k)){const rel=relDe(k,x);
+      if(rel&&!FAC.marchandise(rel,L.root)){const v={s:"x",n:x.n||"",r:rel,le:todayISO(),pourquoi:"pas de la marchandise (hors dossiers FOURNISSEURS / DIAPAR)"};await S.db.doc(P("factures/"+k)).set(v);S.facImp[k]=v}
+      else{await S.db.doc(P("factures/"+k)).delete();delete S.facImp[k]}}
     const noms=[...aSupprimer].map(fName).join(", ");
     // fournisseurs
     for(const fid of aSupprimer){await S.db.doc(P("fournisseurs/"+fid)).delete();S.fourn=S.fourn.filter(f=>f.id!==fid)}
     for(const[k,v]of Object.entries(liens))if(aSupprimer.has(v)||(!dossiers.has(k)&&k!=="DIAPAR"&&mauvaises.some(([m,x])=>x.f===v)))delete liens[k];
-    await S.db.doc(P("reglages/factures")).update({liens,net211:true});S.facReg=Object.assign({},S.facReg,{liens,net211:true});
+    await S.db.doc(P("reglages/factures")).update({liens,net211:true,net245:true});S.facReg=Object.assign({},S.facReg,{liens,net211:true,net245:true});
     const msg="Nettoyage : "+(aSupprimer.size?"colonne(s) supprimée(s), ce n'était pas de la marchandise : "+noms:"aucune colonne à supprimer")+(nRet?", "+nRet+" montant(s) retiré(s) d'autres colonnes":"")+(nVerif?", "+nVerif+" facture(s) à vérifier à la main":"");
     S.fac.dernierImport={le:new Date().toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),msg};
     toast(msg,8000);render()}
@@ -2472,7 +2489,7 @@ async function facImporter(auto,only){
       nOk++}
     const ref=S.db.doc(P("reglages/factures"));if(S.facReg)await ref.update({liens});else await ref.set({depart:facDepart()||todayISO(),liens});
     const done=new Set(L.map(r=>r.rel));S.fac.liste=S.fac.liste.filter(r=>!done.has(r.rel));
-    const msg=(nOk-nDeja)+" facture(s) importée(s)"+(auto?" automatiquement":"")+(nRep?" (dont "+nRep+" à la place de montants tapés à la main)":"")(nDeja?", "+nDeja+" déjà dans la saisie":"")+(nAv?", "+nAv+" avoir(s) lu(s)":"")+(Object.keys(crees).length?", "+Object.keys(crees).length+" fournisseur(s) créé(s)":"");
+    const msg=(nOk-nDeja)+" facture(s) importée(s)"+(auto?" automatiquement":"")+(nRep?" (dont "+nRep+" à la place de montants tapés à la main)":"")+(nDeja?", "+nDeja+" déjà dans la saisie":"")+(nAv?", "+nAv+" avoir(s) lu(s)":"")+(Object.keys(crees).length?", "+Object.keys(crees).length+" fournisseur(s) créé(s)":"");
     S.fac.dernierImport={le:new Date().toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),msg};
     toast(msg);facRender();facBadge();render()}
   catch(e){fail(e)}
@@ -2705,7 +2722,7 @@ function facRender(){if(S.modal&&S.modalPanel==="factures"&&typeof renderModal==
       ${F.prog?`<p class="sub">${esc(F.prog)}</p>`:""}
       ${L.length?`<p class="sub" style="margin:0 0 10px">GESMAR n'a pas pu lire seul ${L.length>1?"ces factures":"cette facture"}. Ouvrez le PDF, choisissez le fournisseur, vérifiez la date et le montant TTC, puis cliquez sur <b>Classer</b> : le montant va dans la saisie.${L.some(r=>r.etatSaisie==="diff")?`<br>Montant différent de la saisie : <b>Valider</b> (le montant de la facture remplace celui de la saisie, le PDF s'accroche) ou <b>Refuser</b> (le montant de la saisie est gardé).`:""}</p>
         <div class="scroll" style="max-height:62vh"><table class="factab"><thead><tr><th></th><th class="l">Facture</th><th class="l">Fournisseur</th><th>Date</th><th>Montant TTC</th><th></th></tr></thead><tbody>${L.map(row).join("")}</tbody></table></div>`
-        :`<div class="empty-state">✓ Aucune anomalie : toutes les factures ont été lues et classées.</div>`}`}
+        :F.etat==="lecture"?"":`<div class="empty-state">✓ Aucune anomalie : toutes les factures ont été lues et classées.</div>`}`} /* v245 : pas de « Aucune anomalie » pendant la lecture */
   o.innerHTML=`<div class="facbox"><div class="band">Anomalies — ${esc(storeNom())}<button class="pillbtn" data-facx="1">Fermer</button></div><div style="padding:14px 16px">${body}</div></div>`}
 // v128 : anomalie « montant différent » : cette facture et les PDF déjà accrochés aux mêmes cases, côte à côte, dans une fenêtre
 function facCmpCases(r){const fid=r.choix&&r.choix!=="__new__"?r.choix:r.fid,D=facDocs(),cells=[],seen=new Set(),docs=[];
@@ -2939,7 +2956,9 @@ function flKpi(y,m,st){const v=flVentes(y,m),ids=flIds(),ach=Math.round(ids.redu
   const box=(val,d,cls)=>`<div class="kpi${cls?" "+cls:""}" id="flKpi" data-act="flcfg" style="cursor:pointer" title="Ventes des articles du fournisseur n° 2 FRUITS ET LEGUMES de Videor (sinon du rayon FRUITS ET LEGUMES) − achats des fournisseurs de fruits et légumes − 3 % des ventes jetés (démarque), sans les stocks. Cliquez pour choisir les fournisseurs."><span class="lbl">Marge fruits et légumes</span><span class="v">${val}</span><span class="d">${d}</span></div>`;
   if(v.etat==="cours")return box("…","Lecture des ventes…");
   if(v.etat==="err")return box("—",esc(/connect|G20/i.test(v.err)?"Ventes : connexion G20 nécessaire":"Ventes illisibles"));
-  if(!v.nj)return box("—","Pas de ventes ce mois");
+  if(!v.nj){ // v245 : dire jusqu'à quand les journées de caisse sont arrivées (BREDIS : décembre affichait seulement « Pas de ventes ce mois »)
+    if(v.der===undefined&&!vtLocal()){v.der=null;vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(S.store)+"&select=jour&order=jour.desc&limit=1").then(R=>{v.der=(R&&R[0]&&R[0].jour)||"";const el=document.getElementById("flKpi");if(el&&S.tab==="saisie")el.outerHTML=flKpi(S.year,S.month,monthStats(S.year,S.month))}).catch(()=>{v.der=""})}
+    return box("—",v.der?"Journées de caisse reçues jusqu'au "+frDate(v.der)+" (GESTAT du PC Videor de "+esc(storeNom())+")":"Pas encore de journée de caisse ce mois")}
   if(!ids.length)return box("—","Cliquez pour choisir les fournisseurs");
   // v195 : 3 % des ventes jetés (démarque fruits et légumes, demande du gérant) retirés de la marge
   const mg=v.ca-ach-v.ca*FL_DEM,tx=v.ca?mg/v.ca:null;
@@ -3915,7 +3934,7 @@ async function confirmImport(){const E=S.importPending||[];S.importPending=null;
 function infoDonnees(){
   const nb={mois:Object.keys(S.mois).length,f:S.fourn.length,av:S.avoirs.length,inv:(S.inv||[]).length};
   const detail=`Magasin <b>${esc(storeNom())}</b> : ${nb.mois} mois, ${nb.f} fournisseurs, ${nb.av} avoirs, ${nb.inv} inventaires.`;
-  if(S.local){let ko=0;try{ko=Math.round(((typeof LS_KEY!=="undefined"&&localStorage.getItem(LS_KEY))||"").length/1024)}catch(e){}
+  if(S.local){let ko=0;try{let n=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(LS_PRE))n+=(localStorage.getItem(k)||"").length}ko=Math.round(n/1024) /* v245 : LS_KEY n'existait pas, la taille affichée restait 0 Ko */}catch(e){}
     return `Les données sont enregistrées <b>dans le navigateur de cet ordinateur</b> (environ ${ko} Ko), pas dans un dossier du disque. Pour les sauvegarder ou les passer sur un autre poste, utilisez <b>Exporter</b> puis <b>Importer</b>.<br>${detail}`}
   return `Les données sont enregistrées <b>en ligne</b> et partagées avec les personnes qui ont accès à GESMAR.<br>${detail}`}
 const SY_OK='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z"/><path d="M9 13.2l2.2 2.2L15.4 11"/></svg>',SY_KO='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z"/><path d="M4 4l16 16"/></svg>',SY_WT='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z"/></svg>';
