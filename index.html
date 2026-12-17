@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="247">
+<meta name="gm-version" content="248">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=247;
+const APP_VERSION=248;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2960,7 +2960,7 @@ function flKpi(y,m,st){const v=flVentes(y,m),ids=flIds(),ach=Math.round(ids.redu
   if(v.etat==="cours")return box("…","Lecture des ventes…");
   if(v.etat==="err")return box("—",esc(/connect|G20/i.test(v.err)?"Ventes : connexion G20 nécessaire":"Ventes illisibles"));
   if(!v.nj){ // v245 : dire jusqu'à quand les journées de caisse sont arrivées (BREDIS : décembre affichait seulement « Pas de ventes ce mois »)
-    if(v.der===undefined&&!vtLocal()){v.der=null;vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(S.store)+"&select=jour&order=jour.desc&limit=1").then(R=>{v.der=(R&&R[0]&&R[0].jour)||"";const el=document.getElementById("flKpi");if(el&&S.tab==="saisie")el.outerHTML=flKpi(S.year,S.month,monthStats(S.year,S.month))}).catch(()=>{v.der=""})}
+    if(v.der===undefined){v.der=null;vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(S.store)+"&select=jour&order=jour.desc&limit=1").then(R=>{v.der=(R&&R[0]&&R[0].jour)||"";const el=document.getElementById("flKpi");if(el&&S.tab==="saisie")el.outerHTML=flKpi(S.year,S.month,monthStats(S.year,S.month))}).catch(()=>{v.der=""})}
     return box("—",v.der?"Journées de caisse reçues jusqu'au "+frDate(v.der)+" (GESTAT du PC Videor de "+esc(storeNom())+")":"Pas encore de journée de caisse ce mois")}
   if(!ids.length)return box("—","Cliquez pour choisir les fournisseurs");
   // v195 : 3 % des ventes jetés (démarque fruits et légumes, demande du gérant) retirés de la marge
@@ -2995,7 +2995,9 @@ async function vtSb(path,opt){const c=vtCfgSb();if(!c)throw new Error("Base en l
 const VT_ABS={},vtAbs=k=>{VT.cache[k]=null;VT_ABS[k]=Date.now()};
 async function vtGet(a,b){const mag=S.store,want=vtDays(a,b).filter(d=>{const k=mag+"|"+d;return !(k in VT.cache)||(VT.cache[k]===null&&Date.now()-(VT_ABS[k]||0)>20*60000)});
   if(want.length){
-    if(vtLocal()){const L=await vtListLocal();const have=new Set((L.files||[]).map(f=>f.nom));
+    // PC sans fichiers de caisse (pas de C:\transfert) mais rattaché par défaut au 1er magasin ouvert : on lit la base en ligne (avant : « Pas de ventes » pour ce magasin)
+    let loc=vtLocal(),L=null;if(loc){try{L=await vtListLocal()}catch(e){L=null}if(!L||!(L.files||[]).length)loc=false}
+    if(loc){const have=new Set((L.files||[]).map(f=>f.nom));
       for(const d of want){const nom="VENT.TOT."+d.replace(/-/g,"");if(!have.has(nom)){vtAbs(mag+"|"+d);continue}
         try{VT.cache[mag+"|"+d]=vtParse(await window.api.venteLire(nom),d)}catch(e){console.error(e);vtAbs(mag+"|"+d)}}}
     else{for(let i=0;i<want.length;i+=31){const x=want[i],y=want[Math.min(i+30,want.length-1)];
