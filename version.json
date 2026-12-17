@@ -1,1 +1,1 @@
-{"version": 245, "note": "Factures datées dans le futur retirées et relues, faux fournisseurs CLAMART nettoyés, fin d import réparée"}
+{"version": 246, "note": "Documents DIAPAR qui ne sont pas des factures (ALPHA_OP, SACEM, Minute) écartés des Anomalies"}
