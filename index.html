@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="246">
+<meta name="gm-version" content="247">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=246;
+const APP_VERSION=247;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2990,15 +2990,18 @@ async function vtSb(path,opt){const c=vtCfgSb();if(!c)throw new Error("Base en l
   const r=await fetch(c.url+"/rest/v1/"+path,Object.assign({},opt,{headers:Object.assign({apikey:c.key,"Content-Type":"application/json"},au,opt&&opt.headers)}));
   if(!r.ok){let t="";try{t=(await r.json()).message||""}catch(e){}throw new Error(r.status===404||/does not exist|schema cache/.test(t)?"Table « gesmar_ventes » absente : lancez le script pc/supabase-gesmar-ventes.sql dans Supabase":"Erreur "+r.status+(t?" : "+t:""))}
   return r.status===204||r.status===201?null:r.json()}
-async function vtGet(a,b){const mag=S.store,want=vtDays(a,b).filter(d=>!(mag+"|"+d in VT.cache));
+// journée absente : on réessaie au bout de 20 min (avant : absente pour toute la session ; GES restant ouvert des jours, les journées envoyées plus tard
+// par l'autre magasin n'apparaissaient jamais — GESMAR affichait « Pas de ventes ce mois » pour BREDIS alors que décembre était en ligne)
+const VT_ABS={},vtAbs=k=>{VT.cache[k]=null;VT_ABS[k]=Date.now()};
+async function vtGet(a,b){const mag=S.store,want=vtDays(a,b).filter(d=>{const k=mag+"|"+d;return !(k in VT.cache)||(VT.cache[k]===null&&Date.now()-(VT_ABS[k]||0)>20*60000)});
   if(want.length){
     if(vtLocal()){const L=await vtListLocal();const have=new Set((L.files||[]).map(f=>f.nom));
-      for(const d of want){const nom="VENT.TOT."+d.replace(/-/g,"");if(!have.has(nom)){VT.cache[mag+"|"+d]=null;continue}
-        try{VT.cache[mag+"|"+d]=vtParse(await window.api.venteLire(nom),d)}catch(e){console.error(e);VT.cache[mag+"|"+d]=null}}}
+      for(const d of want){const nom="VENT.TOT."+d.replace(/-/g,"");if(!have.has(nom)){vtAbs(mag+"|"+d);continue}
+        try{VT.cache[mag+"|"+d]=vtParse(await window.api.venteLire(nom),d)}catch(e){console.error(e);vtAbs(mag+"|"+d)}}}
     else{for(let i=0;i<want.length;i+=31){const x=want[i],y=want[Math.min(i+30,want.length-1)];
         const rows=await vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(mag)+"&jour=gte."+x+"&jour=lte."+y+"&select=jour,data&order=jour");
         const got=new Set();(rows||[]).forEach(r=>{VT.cache[mag+"|"+r.jour]=r.data;got.add(r.jour)});
-        want.slice(i,i+31).forEach(d=>{if(!got.has(d)&&d<todayISO())VT.cache[mag+"|"+d]=null})}}}
+        want.slice(i,i+31).forEach(d=>{if(!got.has(d)&&d<todayISO())vtAbs(mag+"|"+d)})}}}
   return vtDays(a,b).map(d=>VT.cache[mag+"|"+d]).filter(Boolean)}
 // ---- envoi en ligne depuis le PC de la caisse ----
 let VT_UP=null;function vtUpIdx(){if(!VT_UP){try{VT_UP=JSON.parse(rawLoad("gesmar-ventes-envoi2")||"{}")||{}}catch(e){VT_UP={}}}return VT_UP}
