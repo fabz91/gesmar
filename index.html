@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="240">
+<meta name="gm-version" content="241">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=240;
+const APP_VERSION=241;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -3695,10 +3695,14 @@ async function embScan(force){if(!FAC_API()||EMB.busy||!S.store||!S.emb)return;
   const mag=S.store;EMB.busy=true;EMB.t=Date.now();EMB.k=mag;EMB.msg="Recherche des bons de livraison et des relevés…";embRefresh();let n=0;
   try{const L=await window.api.facLister();
     if(L.err){EMB.msg=L.err==="nodir"?"Pas de dossier des factures sur ce PC (Réglages ⚙ → Dossier des factures).":"Dossier des factures introuvable sur ce PC.";return}
+    // v241 : relevés RCL de l'intranet DIAPAR (relève de GES), à la suite de ceux de la comptable (si les deux existent, celui de la comptable est gardé)
+    if(window.gesDiapar&&window.gesDiapar.documents){try{const D=await window.gesDiapar.documents(mag);for(const d of D){if(d.type!=="DOCUMENTS_COMPTABLES"||!/^Rel[-_ ]?fact[-_ ]?TA/i.test(d.f||""))continue;
+      const rel="@diapar/"+String(d.date||"").slice(0,4)+"/RCL/"+d.f;FAC_DIAPAR[rel]={mag,id:d.id};L.files.push({rel,size:d.taille||0,mtime:Date.parse(d.recu||"")||0})}}catch(e){console.error(e)}}
     const R={},todo=[];
     for(const f of L.files){const x=embType(f.rel);if(!x||EMB_CLIENT[x.cli]!==mag||(x.d&&x.d<EMB_DEPUIS))continue;
       if(R[x.id])continue; // même relevé rangé dans plusieurs dossiers
-      R[x.id]=f.rel;const old=(S.emb||{})[x.id];if(old&&old.r===f.rel&&old.sz===f.size&&old.v===(x.t==="rlc"?EMB_RLC_V:1))continue;todo.push([x,f])}
+      R[x.id]=f.rel;const old=(S.emb||{})[x.id];if(old&&String(f.rel).startsWith("@diapar/")&&old.v===(x.t==="rlc"?EMB_RLC_V:1))continue; // v241 : déjà lu (copie de la comptable ou intranet)
+      if(old&&old.r===f.rel&&old.sz===f.size&&old.v===(x.t==="rlc"?EMB_RLC_V:1))continue;todo.push([x,f])}
     // v234 : avis LCR et extraits de compte, seulement dans le(s) dossier(s) BANQUE… qui contiennent les relevés TA de ce magasin
     const bq=r=>{const s=String(r).split("/"),i=s.findIndex(z=>/BANQUE/i.test(z));return i<0?null:s.slice(0,i+1).join("/")},roots=new Set();
     for(const f of L.files){const x=embType(f.rel);if(x&&x.t==="rlc"&&EMB_CLIENT[x.cli]===mag){const b=bq(f.rel);if(b)roots.add(b)}}
