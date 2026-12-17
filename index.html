@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="251">
+<meta name="gm-version" content="252">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=251;
+const APP_VERSION=252;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1240,7 +1240,7 @@ function demArticles(){const k=S.store;if(!k)return DEMA;if(DEMA.k===k&&(DEMA.et
     const iC=ix("CODE"),iE=ix("EAN"),iT=ix("TOUS_EAN"),iR=ix("RAYON"),iF=ix("FAMILLE"),iP=ix("PV_TTC"),iFo=ix("FOURNISSEUR"),iRf=ix("REF_FOURNISSEUR"),M={};
     for(const d of Q)for(const r of d.rows||[]){let ray=String(r[iR]||"").trim()||"(sans rayon)";const fo=iFo>=0?String(r[iFo]||""):"";
       if(/FRUITS?\s*(ET\s*)?L[EÉ]GUMES?/i.test(fo))ray="FRUITS ET LEGUMES"; // même règle que GESTAT : tout le fournisseur n° 2 = rayon Fruits et légumes
-      const a={ray,fam:String(r[iF]||"").trim(),pv:+r[iP]||0,ean:iE>=0?String(r[iE]||"").trim():"",rf:iRf>=0?String(r[iRf]||"").trim():""}; // v251 : vrai code-barres (EAN) et réf. fournisseur (code DIAPAR à 6 chiffres) pour le détail des relevésconst add=z=>{z=demZ(z);if(z&&!M[z])M[z]=a};
+      const a={ray,fam:String(r[iF]||"").trim(),pv:+r[iP]||0,ean:iE>=0?String(r[iE]||"").trim():"",rf:iRf>=0?String(r[iRf]||"").trim():""}; /* v251 : vrai code-barres (EAN) et réf. fournisseur (code DIAPAR à 6 chiffres) pour le détail des relevés */const add=z=>{z=demZ(z);if(z&&!M[z])M[z]=a};
       if(iC>=0){const c=demZ(r[iC]);if(c)M["c"+c]=a}add(r[iE]);if(iT>=0)String(r[iT]||"").split(/[^0-9]+/).forEach(add)}
     return{M,quand:q}})()
   .then(r=>{if(DEMA.k!==k)return;if(!r)Object.assign(DEMA,{etat:"vide",M:null,t:Date.now()});else Object.assign(DEMA,{etat:"ok",M:r.M,quand:r.quand,t:Date.now()})})
