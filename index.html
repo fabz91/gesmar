@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="243">
+<meta name="gm-version" content="244">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=243;
+const APP_VERSION=244;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -3771,11 +3771,11 @@ function embJours(){if(EMBJ&&EMBJ.src===S.emb)return EMBJ.J;const J={},j=d=>J[d]
     const vus={};o.double=o.rd.some(([id,v])=>{const k=String(v);if(vus[k]&&vus[k]!==id)return true;vus[k]=id;return false})});
   // v243 (17/12/2026) : DIAPAR date parfois la ligne de déconsigne du relevé RCL un jour avant ou après la date du bon de livraison
   // (ex. bon 20260227-31927-MA4-2 daté du 28/02 dans le PDF, déconsigne 160 € datée du 27/02 sur RLC44917 du 02/03).
-  // Un jour qui attend une déconsigne sans ligne de relevé est rapproché d'un jour voisin (± 3 jours) qui a exactement ce montant en trop.
+  // Un jour qui attend une déconsigne sans ligne de relevé est rapproché d'un jour voisin (± 3 jours, ± 7 si le jour n'a aucune ligne de relevé : CLAMART 06/10 payé sur une ligne du 13/10, RLC97956) qui a exactement ce montant en trop.
   const add=(d,n)=>{const t=new Date(d+"T12:00:00");t.setDate(t.getDate()+n);return t.toISOString().slice(0,10)};
   // (et bon 20260107-HOA-N lu au 06/01 dans le PDF, déconsigne 600 € datée du 07/01 sur RLC33019). Manque d'un jour = trop-perçu exact d'un jour voisin → rapprochés.
   Object.values(J).filter(o=>o.bl.length&&o.dec-o.remb>=0.5).sort((a,b)=>a.d.localeCompare(b.d)).forEach(o=>{const m=embR2(o.dec-o.remb);
-    for(const n of [-1,1,-2,2,-3,3]){const v=add(o.d,n),b=J[v];if(!b||!b.nr||Math.abs(embR2(b.remb-b.dec)-m)>=0.5)continue;
+    for(const n of [-1,1,-2,2,-3,3,-4,4,-5,5,-6,6,-7,7]){const v=add(o.d,n),b=J[v];if(!b||!b.nr||(Math.abs(n)>3&&o.nr)||Math.abs(embR2(b.remb-b.dec)-m)>=0.5)continue;
       b.remb=embR2(b.remb-m);b.ecart=b.bl.length&&b.rlc.size?embR2(b.remb-b.dec):null;b.decaleDe=o.d;
       b.rlc.forEach(x=>o.rlc.add(x));o.remb=embR2(o.remb+m);o.nr++;o.ecart=embR2(o.remb-o.dec);o.decale=v;break}});
   EMBJ={src:S.emb,J};return J}
@@ -3787,7 +3787,8 @@ function embEtat(o){const vieux=(Date.now()-new Date(o.d+"T12:00:00"))/864e5;
   if(o.dec&&!o.nr)return vieux>40?["déconsigne absente des relevés : "+eur.format(o.dec)+" à réclamer","var(--red)",2]:["déconsigne pas encore sur un relevé","var(--muted)",0];
   if(Math.abs(o.ecart)<0.5)return[o.decale?"✓ remboursé (ligne du relevé datée du "+o.decale.slice(8,10)+"/"+o.decale.slice(5,7)+")":"✓ remboursé","var(--green)",0];
   if(o.ecart<0)return["manque "+eur.format(-o.ecart),"var(--red)",2];
-  return[eur.format(o.ecart)+" en plus"+(o.double?" (remboursé deux fois ?)":""),"#d97706",1]}
+  const seul=!o.double&&o.rd.some(r=>Math.abs(+r[1]-o.ecart)<0.5);
+  return[eur.format(o.ecart)+" en plus"+(o.double?" (remboursé deux fois ?)":seul?" : ligne de déconsigne sans bon correspondant (bon de reprise manquant ?)":""),"#d97706",1]}
 function embSomme(L){const s={ep:0,sp:0,et:0,st:0,cons:0,dec:0,fac:0,remb:0,decC:0,rembC:0,nbl:0,pb:0,att:0};
   L.forEach(o=>{["ep","sp","et","st","cons","dec","fac","remb"].forEach(k=>s[k]+=o[k]);s.nbl+=o.bl.length;if(o.ecart!=null&&o.nr){s.decC+=o.dec;s.rembC+=o.remb}
     const e=embEtat(o);if(e[2])s.pb++;else if(/attente|pas encore/.test(e[0]))s.att++});
