@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="238">
+<meta name="gm-version" content="239">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=238;
+const APP_VERSION=239;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -1944,6 +1944,33 @@ async function facPdf(){if(FAC_PDF)return FAC_PDF;
 /* v238 (17/12/2026, demande du gérant) : factures et avoirs DIAPAR téléchargés de l'intranet par la relève de GES (window.gesDiapar, GES 1.0.10).
    Ajoutés à la lecture des factures comme les PDF reçus par mail, avec un chemin « @diapar/<année>/DIAPAR/<MAGASIN>/<fichier> ».
    Même PDF que celui de la comptable (même taille) : pas relu ; déjà importé (même fournisseur, date, montant) : écarté. */
+/* v239 (17/12/2026) : documents de l'intranet DIAPAR (relève de GES) → table commune en ligne, pour GESCOUNT (rapprochement des RLC,
+   factures Alpha…) qui tourne sur le portable de la comptable. Le PC du magasin (compte G20) envoie chaque PDF une fois :
+   seau « ges-docs » (intranet/<mag>/<id>.pdf) + ligne ges_docs { id:"intranet:<mag>:<id>", kind:"intranet", data:{f,type,date,statut,taille} }.
+   Il faut le script SQL GES-intranet-ges_docs.sql (droits du compte G20 sur ces lignes et ce dossier). */
+const INTRA={busy:false,msg:"",n:0,ko:false};
+async function intraEnvoi(){const G=window.gesDiapar,c=vtCfgSb();if(!G||!G.documents||!c||INTRA.busy||!(WEBM||GA.has()))return;INTRA.busy=true;let n=0;
+  let vus={};try{vus=JSON.parse(rawLoad("gesmar-intranet-envoi")||"{}")||{}}catch(_){}
+  const sauver=()=>{try{rawSave("gesmar-intranet-envoi",JSON.stringify(vus))}catch(_){}};
+  try{const tok=await GA.token(c),H={apikey:c.key,Authorization:"Bearer "+tok};
+    for(const m of S.magasins.map(x=>x.id)){let docs=[];try{docs=await G.documents(m)}catch(e){continue}
+      const lot=[];
+      for(const d of docs){const k=m+":"+d.id,sig=(d.statut||"")+"|"+(d.taille||0);if(vus[k]===sig)continue;if(n>=150)break;
+        const pdf="intranet/"+m+"/"+String(d.id).replace(/[^\w.-]/g,"_")+".pdf";
+        if(!String(vus[k]||"").endsWith("|"+(d.taille||0))){const u8=await G.lire(m,d.id);
+          const r=await fetch(c.url+"/storage/v1/object/ges-docs/"+pdf,{method:"POST",headers:Object.assign({"Content-Type":"application/pdf","x-upsert":"true"},H),body:u8});
+          if(!r.ok){const t=await r.text().catch(()=>"");throw new Error(r.status===403||/policy|row-level|Unauthorized/i.test(t)?"accès refusé : lancez le script SQL « GES-intranet-ges_docs.sql » dans Supabase":"envoi du PDF refusé ("+r.status+")")}}
+        lot.push({id:"intranet:"+k,mag:m,kind:"intranet",data:{f:d.f,type:d.type,date:d.date||"",statut:d.statut||"",taille:d.taille||0,recu:d.recu||""},pdf,updated_at:new Date().toISOString()});vus[k]=sig;n++;
+        if(lot.length>=25){await intraLignes(c,H,lot.splice(0));sauver()}}
+      if(lot.length){await intraLignes(c,H,lot);sauver()}}
+    INTRA.ko=false;INTRA.n+=n;INTRA.msg=n?n+" document(s) de l'intranet DIAPAR mis en ligne pour GESCOUNT":INTRA.msg}
+  catch(e){console.error(e);INTRA.ko=true;INTRA.msg="⚠️ Documents de l'intranet pour GESCOUNT : "+(e.message||e);if(!INTRA.vu){INTRA.vu=1;try{toast(INTRA.msg,15000)}catch(_){}}
+    // en cas d'erreur, les documents marqués mais non confirmés seront renvoyés : on ne garde que ceux déjà confirmés
+    try{vus=JSON.parse(rawLoad("gesmar-intranet-envoi")||"{}")||{}}catch(_){}}
+  finally{INTRA.busy=false;if(n>=150)setTimeout(intraEnvoi,10000)}}
+async function intraLignes(c,H,rows){const r=await fetch(c.url+"/rest/v1/ges_docs?on_conflict=id",{method:"POST",headers:Object.assign({"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},H),body:JSON.stringify(rows)});
+  if(!r.ok){const t=await r.text().catch(()=>"");throw new Error(r.status===403||r.status===401||/policy|row-level/i.test(t)?"accès refusé : lancez le script SQL « GES-intranet-ges_docs.sql » dans Supabase":r.status===404?"table commune absente":"envoi refusé ("+r.status+")")}}
+if(window.gesDiapar){setTimeout(intraEnvoi,120000);setInterval(intraEnvoi,30*60000);if(window.gesDiapar.surMaj)window.gesDiapar.surMaj(()=>setTimeout(intraEnvoi,20000))}
 const FAC_DIAPAR={};
 async function facDiaparFichiers(){const G=window.gesDiapar;if(!G||!G.documents||!S.store)return[];let docs=[];try{docs=await G.documents(S.store)}catch(e){return[]}
   const out=[];for(const d of docs){if(d.type!=="DOCUMENTS_COMPTABLES"||!/^(FACT-EPIC|FACT-FRAIS|FACTEPF|AVOIR)/i.test(d.f||"")||!/\.pdf$/i.test(d.f||""))continue;
