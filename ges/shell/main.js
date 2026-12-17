@@ -7,7 +7,7 @@
 // - un clic sur l'icône du logiciel (en haut à gauche) ouvre le choix du logiciel ;
 // - fermer la fenêtre (croix) la range dans la petite icône : les lectures automatiques continuent
 //   (factures de GESMAR, caisse Casio de GESTAT…). « Quitter GES » dans le menu de la petite icône arrête tout.
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, session, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, session, shell, safeStorage, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -156,7 +156,7 @@ function ouvrirDiapar() {
 }
 function demarrerDiapar() {
   try {
-    diapar = require('./diapar.js')({ safeStorage, dossier: path.join(app.getPath('userData'), 'DIAPAR') });
+    diapar = require('./diapar.js')({ safeStorage, fetch: (u, o) => net.fetch(u, o), dossier: path.join(app.getPath('userData'), 'DIAPAR') });
     diapar.abonner((v) => {
       if (winDiapar && !winDiapar.isDestroyed()) winDiapar.webContents.send('ges:diaparVue', v);
       Object.values(fenetres).forEach((f) => { try { f.win.webContents.send('ges:diaparMaj', v); } catch (e) {} });

@@ -29,7 +29,7 @@ Installer (une fois par PC)
 1. Fermez GESMAR, GESTIME, GESTAT et GESCOUNT s'ils sont ouverts (l'installateur les ferme aussi).
 2. Si Node.js n'est pas installé : installez la version LTS depuis https://nodejs.org
 3. Double-cliquez sur CREER-INSTALLATEUR.bat (quelques minutes).
-4. Le dossier « dist » s'ouvre : lancez « GES-Installateur-1.0.9.exe ».
+4. Le dossier « dist » s'ouvre : lancez « GES-Installateur-1.0.10.exe ».
 5. GES s'ouvre. Les anciennes icônes GESMAR, GESTIME, GESTAT, GESCOUNT du bureau sont remplacées par GES.
 
 Après avoir vérifié que tout marche dans GES
@@ -43,7 +43,7 @@ Après avoir vérifié que tout marche dans GES
 
 Ce kit contient l'adresse et la clé de la base en ligne : ne le mettez jamais sur GitHub.
 
-Relève DIAPAR (GES 1.0.9)
+Relève DIAPAR (GES 1.0.9, corrigée en 1.0.10)
 -------------------------
 - Clic droit sur la petite icône GES → « Relève DIAPAR… ».
 - Tapez l'e-mail et le mot de passe de l'intranet DIAPAR du magasin de CE PC, puis « Enregistrer »

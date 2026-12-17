@@ -22,6 +22,10 @@ const HEURE = 12, HEURE_FIN = 20, REESSAI_MIN = 30, PAR_PAGE = 100, MAX_PAR_RELE
 
 module.exports = function (ctx) {
   const { safeStorage } = ctx;
+  // 1.0.10 : appels faits par le réseau de Chromium (comme le navigateur), pas par celui de Node.
+  // Le serveur DIAPAR (port 8080) n'envoie pas le certificat intermédiaire : Node refusait la connexion
+  // (UNABLE_TO_VERIFY_LEAF_SIGNATURE) alors que le navigateur, lui, complète la chaîne avec Windows.
+  const FETCH = ctx.fetch || fetch;
   const RACINE = ctx.dossier; // %APPDATA%\GES\DIAPAR
   const fichierEtat = path.join(RACINE, 'diapar.json');
   let E = lire();
@@ -57,8 +61,8 @@ module.exports = function (ctx) {
   // ---------- appels à l'intranet ----------
   async function appel(url, opts, ms) {
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms || 60000);
-    try { return await fetch(url, Object.assign({ signal: ac.signal }, opts)); }
-    catch (e) { const x = new Error(e.name === 'AbortError' ? 'l\'intranet DIAPAR ne répond pas' : 'pas de connexion à l\'intranet DIAPAR (' + (e.cause && e.cause.code || e.message) + ')'); x.reseau = true; throw x; }
+    try { return await FETCH(url, Object.assign({ signal: ac.signal }, opts)); }
+    catch (e) { const x = new Error(e.name === 'AbortError' ? 'l\'intranet DIAPAR ne répond pas' : 'pas de connexion à l\'intranet DIAPAR (' + (e.cause && e.cause.code || e.message || e) + ')'); x.reseau = true; throw x; }
     finally { clearTimeout(t); }
   }
   async function connexion(mag) {
