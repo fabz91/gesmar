@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="239">
+<meta name="gm-version" content="240">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=239;
+const APP_VERSION=240;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -912,7 +912,8 @@ function render(){
 function periode(mode,extra){
   return `<div class="periode"><button class="nav" data-per="-1" aria-label="Précédent">‹</button>${mode==="mois"?`<select id="perMois" aria-label="Mois">${MOIS.map((n,i)=>`<option value="${i}" ${i===S.month?"selected":""}>${n}</option>`).join("")}</select>`:""}<input id="perAn" type="number" inputmode="numeric" min="2000" max="2100" value="${S.year}" aria-label="Année"><button class="nav" data-per="1" aria-label="Suivant">›</button>${extra||""}</div>`}
 
-function vBord(){
+function vBord(){return vBord0()+ctlPanel()} // v240 : contrôle des achats DIAPAR en bas du tableau de bord
+function vBord0(){
   const y=S.year;const ms=MOIS.map((_,m)=>monthStats(y,m));const act=ms.filter(s=>s.ca>0);
   // comparaison avec l'année précédente : CA et taux du même mois (sinon colonne N-1 saisie à la main)
   const pv=MOIS.map((_,m)=>monthStats(y-1,m));
@@ -1972,6 +1973,64 @@ async function intraLignes(c,H,rows){const r=await fetch(c.url+"/rest/v1/ges_doc
   if(!r.ok){const t=await r.text().catch(()=>"");throw new Error(r.status===403||r.status===401||/policy|row-level/i.test(t)?"accès refusé : lancez le script SQL « GES-intranet-ges_docs.sql » dans Supabase":r.status===404?"table commune absente":"envoi refusé ("+r.status+")")}}
 if(window.gesDiapar){setTimeout(intraEnvoi,120000);setInterval(intraEnvoi,30*60000);if(window.gesDiapar.surMaj)window.gesDiapar.surMaj(()=>setTimeout(intraEnvoi,20000))}
 const FAC_DIAPAR={};
+/* ===== v240 (17/12/2026, demande du gérant) : CONTRÔLE DES ACHATS DIAPAR avec les états récapitulatifs de l'intranet =====
+   Chaque mois DIAPAR met en ligne (intranet › Comptabilité › État récapitulatif) RLV_MENS-…-STM235 (épicerie) et -STM235F (frais),
+   avec le « RECAPITULATIF FACTURES DU MOIS » (HT, TVA, TTC). Sur le PC du magasin (relève de GES), GESMAR lit ces états et les factures
+   FACT-EPIC / FACT-FRAIS du mois, compare aux colonnes EPICERIE et FRAIS + A/A de la saisie, et range le résultat dans
+   magasins/<mag>/controleDiapar/<AAAA-MM> (visible partout). Une facture absente de la saisie est proposée avec un bouton « Ajouter ».
+   Vérifié à la main le 17/12 sur BREDIS : 9 mois sur 12 identiques au centime ; manquaient le 17/03 (épicerie + frais), 27/06, 07/07. */
+const CTL={busy:false,msg:"",t:0};
+const CTL_MO={JANVIER:1,FEVRIER:2,"FÉVRIER":2,MARS:3,AVRIL:4,MAI:5,JUIN:6,JUILLET:7,AOUT:8,"AOÛT":8,SEPTEMBRE:9,OCTOBRE:10,NOVEMBRE:11,DECEMBRE:12,"DÉCEMBRE":12};
+const ctlN=s=>+String(s).replace(/\./g,"").replace(",",".");
+// Lit un état STM235 / STM235F : mois et total TTC des factures du mois (TTC = HT + TVA, cherchés après « RECAPITULATIF FACTURES »)
+function ctlEtat(pages){const T=FAC.lignes(pages).map(l=>l.t).join("\n");const mo=T.match(/MOIS\s+DE\s+([A-ZÉÛ]+)\s+(20\d\d)/);if(!mo||!CTL_MO[mo[1]])return null;
+  const ym=mo[2]+"-"+String(CTL_MO[mo[1]]).padStart(2,"0"),i=T.indexOf("RECAPITULATIF FACTURES");if(i<0)return null;
+  const N=(T.slice(i).match(/\d[\d.]*,\d\d/g)||[]).map(ctlN);if(N.length<3)return null;const ht=N[0];
+  for(let a=1;a<N.length;a++)for(let b=a+1;b<N.length;b++)if(Math.abs(ht+N[a]-N[b])<0.015)return{ym,ht,tva:N[a],ttc:N[b]};return null}
+async function ctlCalculer(force){const G=window.gesDiapar,mag=S.store;if(!G||!G.documents||!S.db||!mag||CTL.busy)return;if(!force&&Date.now()-CTL.t<3600000)return;CTL.busy=true;CTL.t=Date.now();
+  try{const docs=await G.documents(mag);let cache={};try{cache=JSON.parse(rawLoad("gesmar-ctl-"+mag)||"{}")||{}}catch(_){}
+    const lire=async(d,dossier)=>{const rel="@diapar/"+dossier+"/"+d.f;FAC_DIAPAR[rel]={mag,id:d.id};return{rel,pages:await facItems(rel)}};
+    // 1) états récapitulatifs
+    const E={};
+    for(const d of docs){if(d.type!=="ETAT_RECAPITULATIF"||!/-STM235F?-/i.test(d.f||""))continue;const ray=/-STM235F-/i.test(d.f)?"frais":"epicerie";
+      let r=cache["e:"+d.id];if(!r){try{const x=await lire(d,"ETAT");r=ctlEtat(x.pages)||{err:1}}catch(e){r={err:1}}cache["e:"+d.id]=r}
+      if(r&&r.ym){(E[r.ym]=E[r.ym]||{})[ray]=r.ttc}}
+    // 2) factures du mois (montant et colonne lus comme à l'import des factures)
+    const F={};
+    for(const d of docs){const m=(d.f||"").match(/^FACT-(EPIC|FRAIS)-(\d\d)(\d\d)(\d\d)-/i);if(d.type!=="DOCUMENTS_COMPTABLES"||!m)continue;const ym="20"+m[2]+"-"+m[3];if(!E[ym])continue;
+      let r=cache["f:"+d.id];if(!r){try{const x=await lire(d,"20"+m[2]+"/DIAPAR/"+mag.toUpperCase());const a=FAC.analyser(x.rel,x.pages,null);r={date:a.date,col:a.col,ttc:a.total,f:d.f}}catch(e){r={f:d.f,err:1}}cache["f:"+d.id]=r}
+      (F[ym]=F[ym]||[]).push(r)}
+    try{rawSave("gesmar-ctl-"+mag,JSON.stringify(cache))}catch(_){}
+    // 3) comparaison avec la saisie, jour par jour
+    for(const[ym,e]of Object.entries(E)){if(e.epicerie==null||e.frais==null)continue;const doc=S.mois[ym],J=(doc&&doc.jours)||{};
+      const cell=(d,c)=>{const j=J[d];return(j&&j.achats&&+j.achats[c])||0};let gE=0,gF=0;Object.keys(J).forEach(d=>{gE+=cell(d,"epicerie");gF+=cell(d,"frais")+cell(d,"aa")});
+      const manque=[];const L=(F[ym]||[]).filter(x=>x&&x.date&&x.ttc!=null&&x.date.slice(0,7)===ym);
+      // par jour et par rayon (ÉPICERIE ; FRAIS = colonnes FRAIS + A/A, la répartition entre les deux peut varier), seulement si le mois a un écart
+      const ecart={epicerie:e.epicerie-gE,frais:e.frais-gF};
+      const parJour={};L.forEach(x=>{const ray=x.col==="epicerie"?"epicerie":"frais";if(ecart[ray]<1)return;const k=x.date.slice(8,10)+"|"+ray;(parJour[k]=parJour[k]||[]).push(x)});
+      for(const[k,xs]of Object.entries(parJour)){const[d,ray]=k.split("|"),saisi=ray==="epicerie"?cell(d,"epicerie"):cell(d,"frais")+cell(d,"aa"),tot=xs.reduce((s,x)=>s+x.ttc,0);if(saisi>=tot-0.05)continue;
+        let reste=xs.slice();const sous=xs.find(x=>Math.abs(tot-x.ttc-saisi)<0.05);if(saisi>0.05&&sous)reste=[sous];
+        reste.forEach(x=>manque.push({date:x.date,col:x.col,ttc:x.ttc,f:x.f}))}
+      const res={ym,epD:e.epicerie,frD:e.frais,epG:Math.round(gE*100)/100,frG:Math.round(gF*100)/100,manque,maj:new Date().toISOString()};
+      const old=(S.ctl||{})[ym];if(old&&JSON.stringify(Object.assign({},old,{maj:0}))===JSON.stringify(Object.assign({},res,{maj:0})))continue;
+      await S.db.doc(P("controleDiapar/"+ym)).set(res)}
+    CTL.msg=""}
+  catch(e){console.error(e);CTL.msg="Contrôle DIAPAR : "+(e.message||e)}finally{CTL.busy=false;if(S.tab==="bord")schedule()}}
+function ctlPanel(){const R=Object.values(S.ctl||{}).filter(r=>r&&r.ym).sort((a,b)=>b.ym.localeCompare(a.ym)).slice(0,12);
+  if(!R.length)return window.gesDiapar?`<div class="panel" style="margin-top:16px"><b>Contrôle des achats DIAPAR</b><div class="muted" style="font-size:13px;margin-top:4px">${CTL.busy?"Lecture des états récapitulatifs DIAPAR…":"Pas encore d'état récapitulatif lu."} <button class="btn small" data-ctl="go">Contrôler maintenant</button></div></div>`:"";
+  const e2=v=>eur2.format(v||0),ec=(d,g)=>{const x=Math.round((d-g)*100)/100;return`<td class="${Math.abs(x)<1?"pos":"neg"}"><b>${Math.abs(x)<1?"✓":(x>0?"manque ":"")+e2(Math.abs(x))+(x<0?" de trop":"")}</b></td>`};
+  const MO=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+  const rows=R.map(r=>`<tr><td class="l"><b>${MO[+r.ym.slice(5,7)-1]} ${r.ym.slice(0,4)}</b></td><td>${e2(r.epD)}</td><td>${e2(r.epG)}</td>${ec(r.epD,r.epG)}<td>${e2(r.frD)}</td><td>${e2(r.frG)}</td>${ec(r.frD,r.frG)}</tr>`+
+    (r.manque||[]).map(x=>`<tr><td></td><td colspan="6" class="l"><span class="neg">⚠️ Facture absente de la saisie</span> : ${esc(x.f)} — ${frDate(x.date)} — ${e2(x.ttc)} → colonne ${x.col==="epicerie"?"ÉPICERIE":x.col==="aa"?"A/A":"FRAIS"} ${facDepart()&&x.date>=facDepart()?`<span class="muted">(après le départ de la lecture automatique : voir « Factures à importer »)</span>`:`<button class="btn small" data-ctl="add" data-d="${esc(x.date)}" data-c="${esc(x.col)}" data-m="${x.ttc}" data-f="${esc(x.f)}">Ajouter</button>`}</td></tr>`).join("")).join("");
+  const nb=R.reduce((s,r)=>s+(r.manque||[]).length,0);
+  return`<div class="panel flush" style="margin-top:16px"><div class="band">Contrôle des achats DIAPAR — états récapitulatifs de l'intranet${nb?` <span class="neg">· ${nb} facture(s) manquante(s)</span>`:""}${window.gesDiapar?` <button class="pillbtn" data-ctl="go">${CTL.busy?"Contrôle en cours…":"↻ Contrôler"}</button>`:""}</div><div class="scroll"><table><thead><tr><th class="l">Mois</th><th>Épicerie DIAPAR</th><th>Épicerie saisie</th><th>Écart</th><th>Frais DIAPAR</th><th>Frais + A/A saisis</th><th>Écart</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="muted" style="font-size:12px;padding:8px 14px">Totaux TTC des factures du mois selon DIAPAR (état récapitulatif STM235 / STM235F) comparés à la saisie GESMAR. ✓ = moins de 1 € d'écart.${CTL.msg?" "+esc(CTL.msg):""}</div></div>`}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-ctl]");if(!b)return;e.preventDefault();
+  if(b.dataset.ctl==="go"){ctlCalculer(true);schedule();return}
+  if(b.dataset.ctl==="add"){if(saisieBloquee&&saisieBloquee()){toast("Saisie verrouillée");return}b.disabled=true;
+    try{await facEcrire([{date:b.dataset.d,col:b.dataset.c,montant:+b.dataset.m}]);toast(eur2.format(+b.dataset.m)+" ajouté le "+frDate(b.dataset.d)+" ("+b.dataset.f+")");setTimeout(()=>ctlCalculer(true),1500)}catch(x){fail(x);b.disabled=false}}});
+if(window.gesDiapar){setTimeout(()=>ctlCalculer(false),150000);setInterval(()=>ctlCalculer(false),3600000);if(window.gesDiapar.surMaj)window.gesDiapar.surMaj(()=>setTimeout(()=>ctlCalculer(true),60000))}
+
 async function facDiaparFichiers(){const G=window.gesDiapar;if(!G||!G.documents||!S.store)return[];let docs=[];try{docs=await G.documents(S.store)}catch(e){return[]}
   const out=[];for(const d of docs){if(d.type!=="DOCUMENTS_COMPTABLES"||!/^(FACT-EPIC|FACT-FRAIS|FACTEPF|AVOIR)/i.test(d.f||"")||!/\.pdf$/i.test(d.f||""))continue;
     const an=(d.date||"").slice(0,4)||String(new Date().getFullYear()),rel="@diapar/"+an+"/DIAPAR/"+String(d.magasin||S.store).toUpperCase()+"/"+d.f;
@@ -3755,6 +3814,7 @@ function subscribeStore(){
   unsubs.push(db.collection(P("factures")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.facImp=o},err));
   unsubs.push(db.doc(P("reglages/factures")).onSnapshot(d=>{S.facReg=d.exists?d.data():null},err));
   unsubs.push(db.doc(P("reglages/fl")).onSnapshot(d=>{S.flArt=d.exists?d.data():null;schedule()},err)); // v216 : articles du fournisseur n° 2 FRUITS ET LEGUMES (Videor)
+  unsubs.push(db.collection(P("controleDiapar")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.ctl=o;if(S.tab==="bord")schedule()},err)); // v240
   unsubs.push(db.collection(P("fidelite")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.fid=o;if(S.tab==="fid")schedule()},err)); // v237 : onglet Fidélité
   unsubs.push(db.doc(P("reglages/fidelite")).onSnapshot(d=>{S.fidReg=d.exists?d.data():null;if(S.tab==="fid")schedule()},err));
   unsubs.push(db.collection(P("emballages")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.emb=o;schedule()},err)); // v223 : onglet Emballage
