@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="249">
+<meta name="gm-version" content="250">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -526,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=249;
+const APP_VERSION=250;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -3711,9 +3711,8 @@ function vFid(){const mag=S.store;fidEnLigne(mag);if(window.gesDiapar&&(!FIDC.ge
     return`<tr><td class="l"><b>${FID_MOIS[+r.au.slice(5,7)-1]} ${r.au.slice(0,4)}</b><br><small class="muted">${r.fichier?lk("📄 "+esc(r.fichier),pdfA):""}${r.ref?" · réf. "+esc(r.ref):""}</small></td><td>${lk(e2(r.ri.ttc),pdfA)}</td><td>${lk(e2(r.carte.ttc),pdfA)}</td><td><b>${e2(r.total.ttc)}</b>${r.bonus&&r.bonus.ttc?`<br><small class="muted">dont bonus ${e2(r.bonus.ttc)}</small>`:""}</td>${cs}<td class="l">${etat}</td></tr>`}).join("");
   const tab=`<div class="panel flush"><div class="band">Relevé DIAPAR / caisse — montants TTC</div><div class="scroll"><table><thead><tr><th class="l">Mois</th><th>Remise imm. DIAPAR</th><th>Avantage carte DIAPAR</th><th>Total DIAPAR</th><th>Remise imm. caisse</th><th>Écart</th><th>Avantage carte caisse</th><th>Écart</th><th class="l">Intranet</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   const r0=R[0],c0=FIDC.cs[mag+"|"+r0.au],ch=fidChoix();
-  // v249 : le tableau de choix ne s'affiche que s'il sert : ligne pas encore choisie ET la ligne devinée ne tombe pas juste (écart ≥ 1 €). Sinon un petit lien pour le rouvrir.
-  const ca0=c0&&c0.lignes?fidCarte(c0):null,bon=!!(ca0&&r0.carte&&r0.carte.ttc!=null&&Math.abs(ca0.ca-r0.carte.ttc)<1),cacher=(ch||bon)&&!FIDC.voirChoix;
-  const choix=cacher?`<p class="muted" style="font-size:13px;margin-top:12px">Avantage carte : ligne de caisse « ${esc(ca0?ca0.nm:ch.replace(/^\w+:/,""))} »${ch?"":" (devinée, montant identique à DIAPAR)"}. <a href="#" data-fidvoir="1">Changer de ligne</a></p>`:c0&&c0.lignes&&c0.lignes.length?`<div class="panel flush" style="margin-top:16px"><div class="band">Ligne de caisse de l'avantage sur carte — ${ch?"choisie : "+esc(ch.replace(/^\w+:/,"")):"pas encore choisie"} · ${FID_MOIS[+r0.au.slice(5,7)-1]} ${r0.au.slice(0,4)}, DIAPAR : ${e2(r0.carte.ttc)}</div><div class="scroll"><table><thead><tr><th class="l">Ligne de la caisse</th><th class="l">Type</th><th>Nombre</th><th>Montant du mois</th><th></th></tr></thead><tbody>${c0.lignes.slice(0,25).map(l=>`<tr><td class="l">${esc(l.nm)}${FID_RE.test(l.nm)?" ⭐":""}</td><td class="l">${l.t}</td><td>${Math.round(l.q*100)/100}</td><td>${e2(l.ca)}</td><td>${l.k===ch?`<button class="btn small" data-fidc="">✓ choisie (retirer)</button>`:`<button class="btn small" data-fidc="${esc(l.k)}">C'est celle-ci</button>`}</td></tr>`).join("")}</tbody></table></div></div>`:"";
+  // v250 : tableau de choix de la ligne de caisse retiré (demande du gérant, 17/12) : c'est toujours la ligne CARTE G20, devinée automatiquement
+  const choix="";
   return head+tab+choix+`<p class="muted" style="font-size:13px">Écart = DIAPAR − caisse. ✓ = moins de 1 €. S'il y a un écart, DIAPAR demande votre « financier de caisse » avec le bouton Modifier de l'intranet.</p>`}
 
 /* v242 (17/12/2026, demande du gérant) : documents liés aux montants de l'onglet Fidélité.
@@ -3748,7 +3747,6 @@ document.addEventListener("click",e=>{const p=e.target.closest("[data-fidpdf]"),
   else if(e.target.id==="fidFen")e.target.remove()});
 document.addEventListener("change",e=>{if(e.target.id==="fidImp"&&e.target.files&&e.target.files.length)fidImporter([...e.target.files])});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-fidc]");if(!b)return;e.preventDefault();if(!S.db)return;await S.db.doc(P("reglages/fidelite")).set({carte:b.dataset.fidc||""});S.fidReg={carte:b.dataset.fidc||""};FIDC.voirChoix=false;render()});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-fidvoir]");if(!b)return;e.preventDefault();FIDC.voirChoix=true;render()});
 if(window.gesDiapar){setTimeout(()=>fidGes(),90000);setInterval(()=>fidGes(),3600000);if(window.gesDiapar.surMaj)window.gesDiapar.surMaj(()=>setTimeout(fidGes,8000))}
 function embRefresh(){if(S.tab==="emb")render()}
 // lecture des PDF de ce PC (au plus une fois tous les 15 min ; « force » = bouton Relire)
