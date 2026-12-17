@@ -7,7 +7,7 @@
 // - un clic sur l'icône du logiciel (en haut à gauche) ouvre le choix du logiciel ;
 // - fermer la fenêtre (croix) la range dans la petite icône : les lectures automatiques continuent
 //   (factures de GESMAR, caisse Casio de GESTAT…). « Quitter GES » dans le menu de la petite icône arrête tout.
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, session, shell, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -32,7 +32,7 @@ const reglagesPath = () => path.join(app.getPath('userData'), 'ges.json');
 function reglages() { try { return JSON.parse(fs.readFileSync(reglagesPath(), 'utf8')) || {}; } catch (e) { return {}; } }
 function reglagesSave(r) { try { fs.mkdirSync(path.dirname(reglagesPath()), { recursive: true }); fs.writeFileSync(reglagesPath(), JSON.stringify(r, null, 1), 'utf8'); } catch (e) {} }
 
-let quitting = false, tray = null, courant = null;
+let quitting = false, tray = null, courant = null, diapar = null, winDiapar = null;
 const fenetres = {}; // id -> { win, mod }
 
 // ---------- dossier d'un logiciel dans %APPDATA%\GES (recopie de l'ancien programme au 1er lancement) ----------
@@ -144,6 +144,34 @@ ipcMain.on('ges:apps', (e) => {
 });
 ipcMain.on('ges:montrer', (e, id) => { if (parId[id]) montrer(id); });
 
+// ---------- relève DIAPAR (GES 1.0.9, 17/12/2026) : intranet DIAPAR → %APPDATA%\GES\DIAPAR ----------
+function ouvrirDiapar() {
+  if (winDiapar && !winDiapar.isDestroyed()) { winDiapar.show(); winDiapar.focus(); return; }
+  winDiapar = new BrowserWindow({
+    width: 620, height: 720, title: 'GES - Relève DIAPAR', icon: path.join(ROOT, 'icon.png'), autoHideMenuBar: true,
+    webPreferences: { preload: path.join(ROOT, 'diapar-preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  winDiapar.loadFile(path.join(ROOT, 'diapar.html'));
+  winDiapar.on('closed', () => { winDiapar = null; });
+}
+function demarrerDiapar() {
+  try {
+    diapar = require('./diapar.js')({ safeStorage, dossier: path.join(app.getPath('userData'), 'DIAPAR') });
+    diapar.abonner((v) => {
+      if (winDiapar && !winDiapar.isDestroyed()) winDiapar.webContents.send('ges:diaparVue', v);
+      Object.values(fenetres).forEach((f) => { try { f.win.webContents.send('ges:diaparMaj', v); } catch (e) {} });
+    });
+  } catch (e) { console.error('diapar', e); }
+}
+const exigeDiapar = () => { if (!diapar) throw new Error('relève DIAPAR indisponible'); return diapar; };
+ipcMain.handle('ges:diaparVue', () => exigeDiapar().vue());
+ipcMain.handle('ges:diaparRegler', (e, mag, email, pw) => { if (!winDiapar || e.sender !== winDiapar.webContents) throw new Error('refusé'); return exigeDiapar().regler(mag, email, pw); });
+ipcMain.handle('ges:diaparRelever', (e, mag) => exigeDiapar().relever(mag, 'main'));
+ipcMain.handle('ges:diaparDossier', () => shell.openPath(exigeDiapar().vue().dossier));
+// Pour les logiciels (GESMAR, GESCOUNT, GESTAT) : liste des documents reçus et contenu d'un PDF
+ipcMain.handle('ges:diaparDocs', (e, mag, apres) => exigeDiapar().documents(mag, apres));
+ipcMain.handle('ges:diaparLire', (e, mag, id) => exigeDiapar().contenu(mag, id));
+
 // ---------- petite icône ----------
 function menuTray() {
   if (!tray) return;
@@ -152,6 +180,7 @@ function menuTray() {
   tpl.push({ type: 'separator' });
   APPS.filter(a => a.admin).forEach(a => tpl.push(item(a)));
   if (fenetres.gescount) tpl.push({ label: 'Verrouiller GESCOUNT', click: () => { try { fenetres.gescount.win.webContents.send('gescount|gc:lock'); } catch (e) {} } });
+  tpl.push({ type: 'separator' }, { label: 'Relève DIAPAR…', click: ouvrirDiapar });
   tpl.push({ type: 'separator' }, { label: 'Quitter GES', click: () => { quitting = true; app.quit(); } });
   tray.setContextMenu(Menu.buildFromTemplate(tpl));
 }
@@ -174,6 +203,7 @@ app.whenReady().then(() => {
   // Démarrage avec Windows, en petite icône (sauf si config.js dit demarrageWindows: false).
   try { app.setLoginItemSettings({ openAtLogin: cfg.demarrageWindows !== false, args: ['--cache'] }); } catch (e) {}
   creerTray();
+  demarrerDiapar();
   // GESMAR, GESTIME et GESTAT sont chargés tout de suite (cachés) pour que leurs lectures automatiques tournent.
   // GESCOUNT (admin) seulement à la demande, ou au démarrage s'il était réglé pour démarrer avec Windows.
   for (const a of APPS) { if (!a.admin) charger(a); }

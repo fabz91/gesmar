@@ -1,7 +1,7 @@
 {
   "name": "ges",
   "productName": "GES",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "GES - GESMAR, GESTIME, GESTAT et GESCOUNT dans un seul programme",
   "author": "fabz91",
   "main": "main.js",
@@ -20,7 +20,7 @@
     "productName": "GES",
     "copyright": "fabz91",
     "directories": { "output": "dist" },
-    "files": ["main.js", "switcher.js", "config.js", "icon.png", "icon.ico", "package.json", "apps/**"],
+    "files": ["main.js", "switcher.js", "diapar.js", "diapar.html", "diapar-preload.js", "config.js", "icon.png", "icon.ico", "package.json", "apps/**"],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
       "icon": "icon.ico",

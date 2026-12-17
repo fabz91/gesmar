@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>GES - Relève DIAPAR</title>
+<style>
+:root{--f:#f4f5f2;--c:#fff;--t:#1f2a24;--m:#5f6b64;--v:#2f7d4f;--r:#b3261e;--b:#d9ddd6}
+@media (prefers-color-scheme:dark){:root{--f:#22262a;--c:#2c3136;--t:#eef1ee;--m:#a7b0aa;--b:#3d444a}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--f);color:var(--t);padding:18px}
+h1{font-size:18px;margin:0 0 4px}p.s{margin:0 0 14px;color:var(--m)}
+.mag{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:14px;margin-bottom:12px}
+.mag h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+label{display:block;font-size:12px;color:var(--m);margin:6px 0 2px}
+input{width:100%;padding:8px 10px;border:1px solid var(--b);border-radius:7px;font:inherit;background:var(--f);color:var(--t)}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button{padding:8px 14px;border-radius:7px;border:1px solid var(--b);background:var(--c);color:var(--t);font:inherit;cursor:pointer}
+button.p{background:var(--v);border-color:var(--v);color:#fff}button:disabled{opacity:.55;cursor:default}
+.etat{margin-top:10px;font-size:13px;color:var(--m)}.etat b{color:var(--t)}.err{color:var(--r)}.ok{color:var(--v)}
+.pied{font-size:12px;color:var(--m);margin-top:6px}
+</style></head><body>
+<h1>Relève DIAPAR</h1>
+<p class="s">Chaque jour à <b id="h">12</b> h, GES télécharge les nouveaux documents de l'onglet Comptabilité de l'intranet DIAPAR (Relevés, État récapitulatif, Documents comptables, Alpha invoices). GES ne valide et ne modifie jamais rien sur le site.</p>
+<div id="mags"></div>
+<div class="pied">Mots de passe gardés par Windows sur ce PC. Réglez seulement le magasin de ce PC. Documents depuis le <span id="dep"></span>. <button id="dos" style="padding:3px 9px;font-size:12px">Ouvrir le dossier</button></div>
+<script>
+const $=s=>document.querySelector(s);const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let V=null;
+function quand(t){if(!t)return"jamais";const d=new Date(t);return d.toLocaleDateString("fr-FR")+" à "+d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}
+function dessiner(v){V=v;$("#h").textContent=v.heure;$("#dep").textContent=v.depuis.split("-").reverse().join("/");
+  const garde={};document.querySelectorAll("input").forEach(i=>{garde[i.id]=i.value});
+  $("#mags").innerHTML=Object.entries(v.mags).map(([k,m])=>`<div class="mag"><h2>${esc(m.nom)}<span style="font-size:12px;font-weight:400;color:var(--m)">${m.total} document(s) reçu(s)</span></h2>
+   <label for="e-${k}">E-mail de connexion à l'intranet</label><input id="e-${k}" type="email" autocomplete="off" spellcheck="false" value="${esc(m.email)}" placeholder="ex. g20.${k}@…">
+   <label for="p-${k}">Mot de passe ${m.pwOk?"(déjà enregistré : laissez vide pour le garder)":""}</label><input id="p-${k}" type="password" autocomplete="new-password" placeholder="${m.pwOk?"••••••••":"mot de passe de l'intranet"}">
+   <div class="row"><button class="p" data-reg="${k}">Enregistrer</button><button data-rel="${k}" ${!m.email||!m.pwOk||m.enCours?"disabled":""}>${m.enCours?"Relève en cours…":"Relever maintenant"}</button></div>
+   <div class="etat">${m.email?`Dernière relève : <b>${quand(m.dernier)}</b><br><span class="${m.ok===false?"err":m.ok?"ok":""}">${esc(m.msg||"pas encore faite")}</span>`:"Pas réglé sur ce PC."}</div></div>`).join("");
+  Object.entries(garde).forEach(([id,val])=>{const i=document.getElementById(id);if(i&&val&&id.startsWith("p-"))i.value=val});
+  if(!v.chiffrement)$("#mags").insertAdjacentHTML("afterbegin",'<p class="err">Windows ne peut pas protéger les mots de passe sur ce PC : la relève ne peut pas être réglée.</p>')}
+document.addEventListener("click",async e=>{const r=e.target.closest("[data-reg]"),l=e.target.closest("[data-rel]");
+  if(r){const k=r.dataset.reg;r.disabled=true;try{const v=await diapar.regler(k,$("#e-"+k).value,$("#p-"+k).value);$("#p-"+k).value="";dessiner(v);const b=document.querySelector(`[data-rel="${k}"]`);if(b&&!b.disabled)b.click()}catch(x){alert(x.message)}finally{r.disabled=false}}
+  if(l){l.disabled=true;l.textContent="Relève en cours…";await diapar.relever(l.dataset.rel)}
+  if(e.target.id==="dos")diapar.dossier()});
+diapar.surVue(dessiner);diapar.vue().then(dessiner);
+</script></body></html>

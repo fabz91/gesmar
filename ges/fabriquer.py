@@ -93,7 +93,7 @@ def main():
     if os.path.exists(out):
         shutil.rmtree(out)
     os.makedirs(out)
-    for f in ['main.js', 'switcher.js', 'package.json', 'installer.nsh', 'afterpack.js', 'CREER-INSTALLATEUR.bat', 'LISEZ-MOI.txt', 'icon.png', 'icon.ico']:
+    for f in ['main.js', 'switcher.js', 'diapar.js', 'diapar.html', 'diapar-preload.js', 'package.json', 'installer.nsh', 'afterpack.js', 'CREER-INSTALLATEUR.bat', 'LISEZ-MOI.txt', 'icon.png', 'icon.ico']:
         copier(os.path.join(SHELL, f), os.path.join(out, f))
     cfg = open(os.path.join(SHELL, 'config.js'), encoding='utf-8').read()
     if o.url:

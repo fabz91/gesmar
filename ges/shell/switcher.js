@@ -3,6 +3,16 @@
 // Un clic sur l'icône du logiciel (en haut à gauche, à côté du nom) ouvre une petite fenêtre :
 // GESMAR, GESTIME, GESTAT, puis, à part et en bas, GESCOUNT marqué « Admin ».
 module.exports = function (ipc) {
+  // GES 1.0.9 : documents de l'intranet DIAPAR reçus par la relève de GES (pour GESMAR, GESCOUNT, GESTAT…)
+  try {
+    require('electron').contextBridge.exposeInMainWorld('gesDiapar', {
+      etat: () => ipc.invoke('ges:diaparVue'),
+      documents: (mag, apres) => ipc.invoke('ges:diaparDocs', mag, apres),
+      lire: (mag, id) => ipc.invoke('ges:diaparLire', mag, id),
+      relever: (mag) => ipc.invoke('ges:diaparRelever', mag),
+      surMaj: (f) => ipc.on('ges:diaparMaj', (e, v) => f(v))
+    });
+  } catch (e) {}
   const SEL = 'header.top .appico, .top .brand .bi, header .brand .bi';
   let infos = null;
   function lireInfos() { if (!infos) { try { infos = ipc.sendSync('ges:apps'); } catch (e) { infos = { courant: '', apps: [] }; } } return infos; }
