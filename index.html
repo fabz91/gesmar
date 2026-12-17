@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="236">
+<meta name="gm-version" content="237">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -116,7 +116,7 @@ th{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
 td.l,th.l{text-align:left}
 tr.tot td{font-weight:800;border-top:2px solid var(--fg);border-bottom:0}
 tr.muted td{color:var(--muted)}
-.pos{color:var(--good)} .neg{color:var(--bad)}
+.pos{color:var(--good)} .neg{color:var(--bad)} .muted{color:var(--muted)} /* v237 */
 .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap}
 .s-a_reclamer{background:var(--warn-soft);color:var(--warn)}
 .s-declare{background:var(--warn-soft);color:var(--warn)}
@@ -426,7 +426,7 @@ th.vton{color:var(--green)}
 svg.vtch{width:100%;height:auto;display:block}
 
 /* ---- v154 : GESMAR Web sur téléphone (classe body.ph) : 3 onglets, saisie d'un jour à la fois, avoirs en cartes ---- */
-body.ph nav.tabs button[data-tab="fourn"],body.ph nav.tabs button[data-tab="emb"],body.ph nav.tabs button[data-tab="vente"]{display:none}
+body.ph nav.tabs button[data-tab="fourn"],body.ph nav.tabs button[data-tab="emb"],body.ph nav.tabs button[data-tab="fid"],body.ph nav.tabs button[data-tab="vente"]{display:none}
 body.ph nav.tabs{flex-wrap:nowrap;gap:6px}
 body.ph nav.tabs button{width:auto;flex:1 1 0;min-width:0;padding:6px 4px;font-size:12px;white-space:normal;line-height:1.15;min-height:44px}
 body.ph .appico{position:relative;cursor:pointer}
@@ -502,6 +502,7 @@ body.ph .chips{gap:6px}body.ph .chips .chip{padding:5px 10px;font-size:13px}
     <button role="tab" data-tab="dem">Démarque</button>
     <button role="tab" data-tab="avoirs">Avoirs<span class="cnt" id="avCnt" hidden></span><span class="avlate" id="avLate" hidden><svg class="warn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6 1.4 21h21.2z" fill="#f5a524" stroke="#b45309" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 9v5.5" stroke="#1d2433" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.35" fill="#1d2433"/></svg></span></button>
     <button role="tab" data-tab="emb">Emballage</button>
+    <button role="tab" data-tab="fid">Fidélité</button><!-- v237 -->
     <button role="tab" data-tab="bord">Tableau de bord</button>
     <button role="tab" data-tab="fourn">Fournisseurs</button>
 </nav>
@@ -525,7 +526,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=236;
+const APP_VERSION=237;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -534,7 +535,7 @@ const DEFAULT_COEF=0.919; // HT / TTC du tableau d'analyse de septembre 2026 (26
 
 const S={db:null,store:null,magasins:[],config:{},assets:null,modal:false,fourn:[],mois:{},avoirs:[],year:2026,tab:"saisie",month:new Date().getMonth(),
   fStat:"en_cours",fFourn:"",fText:"",edit:null,confirmDel:null,loaded:{f:false,m:false,a:false}};
-try{S.avVue=localStorage.getItem("gesmar.avvue")||"man";S.tab=localStorage.getItem("gesmar.tab")||"saisie";if(!["bord","saisie","avoirs","fourn","dem","emb"].includes(S.tab))S.tab="bord"; /* v155 : onglet VENTE retiré (remplacé par GESTAT) */S.store=localStorage.getItem("gesmar.store")}catch(e){}
+try{S.avVue=localStorage.getItem("gesmar.avvue")||"man";S.tab=localStorage.getItem("gesmar.tab")||"saisie";if(!["bord","saisie","avoirs","fourn","dem","emb","fid"].includes(S.tab))S.tab="bord"; /* v155 : onglet VENTE retiré (remplacé par GESTAT) */S.store=localStorage.getItem("gesmar.store")}catch(e){}
 const P=x=>"magasins/"+S.store+"/"+x;
 const slug=t=>t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"");
 const storeNom=()=>(S.magasins.find(m=>m.id===S.store)||{}).nom||"—";
@@ -902,7 +903,7 @@ function render(){
   const active=document.activeElement&&document.activeElement.id;
   const ph=phApply();
   app.classList.toggle("wide",S.tab==="saisie"&&!ph);
-  app.innerHTML=(ph?{bord:vBord,saisie:vSaisiePh,dem:vDem,avoirs:vAvoirsPh}:{bord:vBord,saisie:vSaisie,dem:vDem,avoirs:vAvoirs,fourn:vFourn,emb:vEmb})[S.tab]?.()??vBord();
+  app.innerHTML=(ph?{bord:vBord,saisie:vSaisiePh,dem:vDem,avoirs:vAvoirsPh}:{bord:vBord,saisie:vSaisie,dem:vDem,avoirs:vAvoirs,fourn:vFourn,emb:vEmb,fid:vFid})[S.tab]?.()??vBord();
   if(ph&&S.tab==="avoirs"&&S.edit&&!S._phEd){S._phEd=1;const f=$("#avForm");if(f)f.scrollIntoView({block:"start"})}if(!S.edit)S._phEd=0; // v77 : onglet Fournisseurs (simple) revenu
   if(active){const el=document.getElementById(active);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
   facBadge();if(S.fac&&S.fac.ouvert)facRender();
@@ -3515,6 +3516,79 @@ function embBq(id,x){if(!x||x.solde==null)return null;if(x.solde<=0)return["rien
     return couvre(a.d)?["prélèvement de "+e2(a.tot)+" du "+frDate(a.d)+" introuvable sur l'extrait","var(--red)",2,false]:attente(a.d)}
   const d=x.ech||x.d,o=d&&trouve(x.solde,d,-3,8);if(o)return["✓ prélevé le "+frDate(o[0])+" (sans avis LCR)","var(--green)",0,true];
   return d&&couvre(d)?["avis LCR absent et prélèvement introuvable sur l'extrait","#d97706",1,false]:attente(d||todayISO())}
+/* ===== v237 (17/12/2026, demande du gérant : « mets la fidélité dans GESMAR après Emballage ») : FIDÉLITÉ =====
+   Le « RELEVE FIDELITE » mensuel DIAPAR (Releve_Fid_AAMMJJ_<n° client>.pdf, intranet › Comptabilité › Relevés) rembourse au magasin
+   la REMISE IMMEDIATE et l'AVANTAGE SUR CARTE donnés aux clients ; à contrôler et renvoyer signé sous 30 jours, sinon DIAPAR ne règle pas.
+   Relevés : lus sur le PC du magasin dans les documents reçus par la relève DIAPAR de GES (window.gesDiapar, GES 1.0.10),
+   importés à la main (PDF), ou envoyés en ligne par GESTAT (gesmar_ventes « <mag>.fid »). Rangés dans magasins/<mag>/fidelite/<fin du mois> (synchronisés).
+   Caisse du mois : journées de gesmar_ventes (remise immédiate = ligne 050 ; avantage carte = une ligne de paiement 051 / de touche 052
+   choisie une fois : reglages/fidelite). GESMAR ne valide rien sur l'intranet. (Avant : GESTAT v72, puis GESCOUNT v41.) */
+const FIDC={en:{},t:{},busy:{},cs:{},cbusy:{},ges:{}};
+const FID_CLIENT={bredis:"31927",clamart:"33207"},FID_RE=/FID|AVANT|CAGN|CARTE\s*(G20|CLIENT)|BON\s*ACH/i;
+function fidLire(bytes,nom){const s=new TextDecoder("latin1").decode(bytes),L=[];const re=/\(((?:\\.|[^\\)])*)\)\s*Tj/g;let m;
+  while((m=re.exec(s)))L.push(m[1].replace(/\\([()\\])/g,"$1").replace(/\\(\d{3})/g,(x,o)=>String.fromCharCode(parseInt(o,8))));
+  const T=L.join("\n");if(!/R\s*E\s*L\s*E\s*V\s*E\s+F\s*I\s*D\s*E\s*L\s*I\s*T\s*E/.test(T))return null;
+  const n=x=>Math.round(+String(x).replace(/\s/g,"").replace(",",".")*100)/100;
+  const h=L.find(x=>/5,50%.*10,00%.*20,00%.*T\.T\.C/.test(x))||"";const cols=["5,50%","10,00%","20,00%","T.T.C."].map(k=>h.indexOf(k)+k.length);
+  const lig=lib=>{const l=L.find(x=>new RegExp("^\\s*"+lib+"\\s*:").test(x)),o={t55:0,t10:0,t20:0,ttc:0};if(!l||!h)return o;const k=["t55","t10","t20","ttc"],deb=l.indexOf(":");const r=/-?\d[\d ]*?,\d{2}/g;let v;
+    while((v=r.exec(l))){if(v.index<deb)continue;const fin=v.index+v[0].length;let b=0;cols.forEach((c,i)=>{if(Math.abs(c-fin)<Math.abs(cols[b]-fin))b=i});o[k[b]]=n(v[0])}return o};
+  const fm=String(nom||"").match(/Releve_Fid_(\d\d)(\d\d)(\d\d)_(\d+)/i),dt=T.match(/Date\s*:\s*(\d{1,2})\s*\/\s*(\d{2})\s*\/\s*(\d{2})/);
+  if(!fm)return null;
+  return{au:"20"+fm[1]+"-"+fm[2]+"-"+fm[3],client:fm[4],date:dt?"20"+dt[3]+"-"+dt[2]+"-"+String(dt[1]).padStart(2,"0"):"",ref:(T.match(/r.f.rence\s*:\s*(\d+)/i)||[])[1]||"",
+    ri:lig("MONTANT REMISE IMMEDIATE"),carte:lig("MONTANT AVANTAGE SUR CARTE"),bonus:lig("MONTANT BONUS"),total:lig("TOTAL"),tva:lig("T\\.V\\.A\\."),fichier:String(nom||"")}}
+// en ligne : relevés envoyés par GESTAT (PC du magasin)
+async function fidEnLigne(mag){if(FIDC.busy[mag]||(FIDC.t[mag]&&Date.now()-FIDC.t[mag]<300000)||!vtCfgSb())return;FIDC.busy[mag]=true;
+  try{const R=await vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(mag+".fid")+"&select=jour,data&order=jour.desc&limit=60")||[];const o={};R.forEach(r=>{if(r.data&&r.data.au)o[r.data.au]=Object.assign({src:"intranet"},r.data)});FIDC.en[mag]=o;FIDC.t[mag]=Date.now()}
+  catch(e){FIDC.t[mag]=Date.now()}finally{FIDC.busy[mag]=false;if(S.tab==="fid")render()}}
+// PC du magasin : relevés reçus par la relève DIAPAR de GES → magasins/<mag>/fidelite (une fois par document et statut)
+async function fidGes(){const G=window.gesDiapar,mag=S.store;if(!G||!G.documents||!S.db||!mag||FIDC.ges[mag]==="cours")return;FIDC.ges[mag]="cours";
+  try{const docs=await G.documents(mag),have=S.fid||{};
+    for(const d of docs){if(d.type!=="RELEVES"||!/^Releve_Fid_/i.test(d.f||""))continue;const old=Object.values(have).find(r=>r.fichier===d.f);
+      if(old&&(old.statut||"")===(d.statut||""))continue;
+      const r=old?Object.assign({},old,{statut:d.statut||""}):fidLire(await G.lire(mag,d.id),d.f);if(!r)continue;
+      if(FID_CLIENT[mag]&&r.client!==FID_CLIENT[mag])continue;r.mis=r.mis||d.date||"";r.statut=d.statut||"";r.src="intranet";
+      await S.db.doc(P("fidelite/"+r.au)).set(r)}}
+  catch(e){console.error("fidelite",e)}finally{FIDC.ges[mag]=Date.now()}}
+function fidReleves(mag){const o=Object.assign({},FIDC.en[mag]||{});Object.values(S.fid||{}).forEach(r=>{if(r&&r.au)o[r.au]=Object.assign({},o[r.au]||{},r)});
+  return Object.values(o).filter(r=>!r.client||!FID_CLIENT[mag]||r.client===FID_CLIENT[mag]).sort((u,w)=>w.au.localeCompare(u.au))}
+async function fidImporter(files){const mag=S.store;let ok=0,ko=[];
+  for(const f of files){try{const r=fidLire(new Uint8Array(await f.arrayBuffer()),f.name);if(!r){ko.push(f.name+" (pas un relevé de fidélité)");continue}
+      if(FID_CLIENT[mag]&&r.client!==FID_CLIENT[mag]){ko.push(f.name+" (n° client "+r.client+" : autre magasin)");continue}r.src="import";await S.db.doc(P("fidelite/"+r.au)).set(r);ok++}catch(e){ko.push(f.name)}}
+  toast(ok+" relevé(s) importé(s)"+(ko.length?" · refusé(s) : "+ko.join(", "):""));render()}
+// caisse du mois (journées de gesmar_ventes envoyées par le PC de la caisse)
+function fidCaisse(mag,au){const k=mag+"|"+au;if(FIDC.cs[k])return FIDC.cs[k];if(FIDC.cbusy[k])return null;if(!vtCfgSb())return{err:"base en ligne non réglée"};FIDC.cbusy[k]=true;
+  const a=au.slice(0,8)+"01";
+  vtSb("gesmar_ventes?magasin=eq."+encodeURIComponent(mag)+"&jour=gte."+a+"&jour=lte."+au+"&select=jour,rem:data->rem,pay:data->pay,ops:data->ops&order=jour&limit=40").then(V=>{
+    const L={};let rem=0;const add=(t,p)=>{(p||[]).forEach(x=>{const id=t+":"+String(x[0]||"").trim();const e=L[id]=L[id]||{k:id,nm:String(x[0]||"").trim(),t:t==="pay"?"Paiement":"Touche",ca:0,q:0};e.ca+=+x[1]||0;e.q+=+x[2]||0})};
+    (V||[]).forEach(x=>{rem+=+x.rem||0;add("pay",x.pay);add("ops",x.ops)});
+    FIDC.cs[k]={n:(V||[]).length,nj:+au.slice(8,10),rem:Math.round(rem*100)/100,lignes:Object.values(L).filter(l=>l.ca).sort((u,w)=>Math.abs(w.ca)-Math.abs(u.ca))}})
+   .catch(e=>{FIDC.cs[k]={err:e.message||String(e)}}).finally(()=>{FIDC.cbusy[k]=false;if(S.tab==="fid")render()});return null}
+const fidChoix=()=>(S.fidReg&&S.fidReg.carte)||"";
+function fidCarte(c){if(!c||!c.lignes)return null;const ch=fidChoix();
+  if(ch){const x=c.lignes.find(l=>l.k===ch);return{nm:ch.replace(/^\w+:/,""),ca:x?Math.abs(x.ca):0,choisi:1}}
+  const L=c.lignes.filter(l=>FID_RE.test(l.nm));return L.length?{nm:L.map(l=>l.nm).join(" + "),ca:L.reduce((s,l)=>s+Math.abs(l.ca),0),devine:1}:null}
+const FID_MOIS=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+const fidD=iso=>iso?iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4):"—";
+function fidLimite(r){const b=r.mis||r.date;if(!b)return"";const d=new Date(b+"T12:00:00");d.setDate(d.getDate()+30);return d.toISOString().slice(0,10)}
+function vFid(){const mag=S.store;fidEnLigne(mag);if(window.gesDiapar&&(!FIDC.ges[mag]||(FIDC.ges[mag]!=="cours"&&Date.now()-FIDC.ges[mag]>600000)))setTimeout(fidGes,0);
+  const R=fidReleves(mag),e2=v=>eur2.format(v||0),auj=todayISO();
+  const head=`<div class="panel" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>${esc(storeNom())} · Relevés de fidélité DIAPAR</b><div class="muted" style="font-size:13px;margin-top:4px">Remise immédiate et avantage sur carte remboursés par DIAPAR, comparés à la caisse du même mois. À contrôler et valider sur l'intranet <b>sous 30 jours</b>, sinon DIAPAR ne règle pas. GESMAR ne valide rien sur le site.</div></div>
+    <label class="btn">📄 Importer un relevé (PDF)<input type="file" id="fidImp" accept=".pdf,application/pdf" multiple hidden></label></div></div>`;
+  if(!R.length)return head+`<div class="panel"><div class="muted">${FIDC.busy[mag]?"Lecture des relevés…":"Aucun relevé de fidélité pour "+esc(storeNom())+". Ils arrivent tout seuls avec la relève DIAPAR de GES (PC du magasin, version 1.0.10) ; sinon importez un PDF « Releve_Fid_… » de l'intranet (Comptabilité › Relevés)."}</div></div>`;
+  const ec=(a,b)=>{if(a==null||b==null)return`<td>—</td>`;const e=Math.round((b-a)*100)/100;return`<td class="${Math.abs(e)<1?"pos":"neg"}"><b>${Math.abs(e)<1?"✓":(e>0?"+":"")+e2(e)}</b></td>`};
+  const rows=R.map(r=>{const c=fidCaisse(mag,r.au),ca=fidCarte(c),lim=fidLimite(r),st=String(r.statut||"").trim(),val=/^(valid(e|é|ated)?|done|ok)$/i.test(st),retard=lim&&lim<auj;
+    const etat=val?`<span class="pos">✓ validé</span>`:/hors/i.test(st)?`<span class="neg">hors délai</span>`:lim?`<span class="${retard?"neg":""}">${retard?"⚠️ délai dépassé":"à valider avant le"}<br><small>${fidD(lim)}</small></span>`:"";
+    let cs=`<td colspan="4" class="l muted">Lecture de la caisse…</td>`;
+    if(c&&c.err)cs=`<td colspan="4" class="l muted">${esc(c.err)}</td>`;else if(c&&!c.n)cs=`<td colspan="4" class="l muted">Pas de journée de caisse pour ce mois</td>`;
+    else if(c)cs=`<td>${e2(c.rem)}${c.n<c.nj?`<br><small class="muted">${c.n} j sur ${c.nj}</small>`:""}</td>${ec(c.rem,r.ri.ttc)}<td>${ca?e2(ca.ca)+`<br><small class="muted">${esc(ca.nm)}${ca.devine?" (deviné)":""}</small>`:`<small class="muted">ligne de caisse à choisir ↓</small>`}</td>${ec(ca?ca.ca:null,r.carte.ttc)}`;
+    return`<tr><td class="l"><b>${FID_MOIS[+r.au.slice(5,7)-1]} ${r.au.slice(0,4)}</b><br><small class="muted">${esc(r.fichier||"")}${r.ref?" · réf. "+esc(r.ref):""}</small></td><td>${e2(r.ri.ttc)}</td><td>${e2(r.carte.ttc)}</td><td><b>${e2(r.total.ttc)}</b>${r.bonus&&r.bonus.ttc?`<br><small class="muted">dont bonus ${e2(r.bonus.ttc)}</small>`:""}</td>${cs}<td class="l">${etat}</td></tr>`}).join("");
+  const tab=`<div class="panel flush"><div class="band">Relevé DIAPAR / caisse — montants TTC</div><div class="scroll"><table><thead><tr><th class="l">Mois</th><th>Remise imm. DIAPAR</th><th>Avantage carte DIAPAR</th><th>Total DIAPAR</th><th>Remise imm. caisse</th><th>Écart</th><th>Avantage carte caisse</th><th>Écart</th><th class="l">Intranet</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  const r0=R[0],c0=FIDC.cs[mag+"|"+r0.au],ch=fidChoix();
+  const choix=c0&&c0.lignes&&c0.lignes.length?`<div class="panel flush" style="margin-top:16px"><div class="band">Ligne de caisse de l'avantage sur carte — ${ch?"choisie : "+esc(ch.replace(/^\w+:/,"")):"pas encore choisie"} · ${FID_MOIS[+r0.au.slice(5,7)-1]} ${r0.au.slice(0,4)}, DIAPAR : ${e2(r0.carte.ttc)}</div><div class="scroll"><table><thead><tr><th class="l">Ligne de la caisse</th><th class="l">Type</th><th>Nombre</th><th>Montant du mois</th><th></th></tr></thead><tbody>${c0.lignes.slice(0,25).map(l=>`<tr><td class="l">${esc(l.nm)}${FID_RE.test(l.nm)?" ⭐":""}</td><td class="l">${l.t}</td><td>${Math.round(l.q*100)/100}</td><td>${e2(l.ca)}</td><td>${l.k===ch?`<button class="btn small" data-fidc="">✓ choisie (retirer)</button>`:`<button class="btn small" data-fidc="${esc(l.k)}">C'est celle-ci</button>`}</td></tr>`).join("")}</tbody></table></div></div>`:"";
+  return head+tab+choix+`<p class="muted" style="font-size:13px">Écart = DIAPAR − caisse. ✓ = moins de 1 €. S'il y a un écart, DIAPAR demande votre « financier de caisse » avec le bouton Modifier de l'intranet.</p>`}
+document.addEventListener("change",e=>{if(e.target.id==="fidImp"&&e.target.files&&e.target.files.length)fidImporter([...e.target.files])});
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-fidc]");if(!b)return;e.preventDefault();if(!S.db)return;await S.db.doc(P("reglages/fidelite")).set({carte:b.dataset.fidc||""});S.fidReg={carte:b.dataset.fidc||""};render()});
+if(window.gesDiapar){setTimeout(()=>fidGes(),90000);setInterval(()=>fidGes(),3600000);if(window.gesDiapar.surMaj)window.gesDiapar.surMaj(()=>setTimeout(fidGes,8000))}
 function embRefresh(){if(S.tab==="emb")render()}
 // lecture des PDF de ce PC (au plus une fois tous les 15 min ; « force » = bouton Relire)
 async function embScan(force){if(!FAC_API()||EMB.busy||!S.store||!S.emb)return;
@@ -3641,6 +3715,8 @@ function subscribeStore(){
   unsubs.push(db.collection(P("factures")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.facImp=o},err));
   unsubs.push(db.doc(P("reglages/factures")).onSnapshot(d=>{S.facReg=d.exists?d.data():null},err));
   unsubs.push(db.doc(P("reglages/fl")).onSnapshot(d=>{S.flArt=d.exists?d.data():null;schedule()},err)); // v216 : articles du fournisseur n° 2 FRUITS ET LEGUMES (Videor)
+  unsubs.push(db.collection(P("fidelite")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.fid=o;if(S.tab==="fid")schedule()},err)); // v237 : onglet Fidélité
+  unsubs.push(db.doc(P("reglages/fidelite")).onSnapshot(d=>{S.fidReg=d.exists?d.data():null;if(S.tab==="fid")schedule()},err));
   unsubs.push(db.collection(P("emballages")).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S.emb=o;schedule()},err)); // v223 : onglet Emballage
   unsubs.push(db.collection(P("inventaires")).onSnapshot(s=>{S.inv=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.date);schedule()},err));
   render();
