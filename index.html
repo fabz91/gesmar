@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="253">
+<meta name="gm-version" content="254">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -648,6 +648,7 @@ function vSaisiePh(){
     <div class="kpi"><span class="lbl">CA TTC du mois</span><span class="v">${eur.format(st.caTTC)}</span><span class="d">N-1 : ${n1st.caTTC?eur.format(n1st.caTTC):"—"}</span></div>
     <div class="kpi"><span class="lbl">Achats</span><span class="v">${eur.format(st.achats)}</span><span class="d">N-1 : ${n1st.achats?eur.format(n1st.achats):"—"}</span></div>
     <div class="kpi hl"><span class="lbl">Taux de marge</span><span class="v">${pct(st.tauxCorr)} <span class="vm">(${eur.format(st.marge)})</span></span><span class="d">Taux N-1 : ${n1st.ca?pct(n1st.tauxCorr):"—"}</span></div>
+    ${marriKpi(y,m,st)}
     ${flKpi(y,m,st)}
   </div>
   <div class="panel flush"><div class="band">Jours de ${esc(MOIS[m].toLowerCase())}</div><ul class="phlist"><li class="hd"><span class="j">Jour</span><span class="c">CA TTC</span><span class="a">Achats</span></li>${lst}</ul></div>
@@ -961,6 +962,7 @@ function vBord0(){
     <div class="kpi ${T.dem?"alert":""}"><span class="lbl">Démarque connue</span><span class="v">${eur.format(T.dem)}</span><span class="d">Démarque N-1 : ${P1.dem?eur.format(P1.dem):"—"}</span></div>
     <div class="kpi"><span class="lbl">Avoirs</span><span class="v">${eur.format(T.avoirs)}</span><span class="d">TTC obtenus</span></div>
     <div class="kpi hl"><span class="lbl">Taux de marge</span><span class="v">${pct(tauxC)} <span class="vm">(${eur.format(T.ca-T.achats+T.avoirs)})</span></span><span class="d">Taux N-1 : ${P1.ca?pct((P1.ca-P1.achats+P1.avoirs)/P1.ca):"—"}</span></div>
+    ${marriKpiAn(y,ms,T.ca-T.achats+T.avoirs,T.ca)}
     <div class="kpi ${evo==null?"":evo>=0?"hl":"alert"}"><span class="lbl">CA vs ${y-1}</span><span class="v">${evo==null?"—":(evo>=0?"+":"")+pct(evo)}</span><span class="d" ${comp.length?`title="Marge ${pct(tN)} contre ${pct(tP)} (${pts(tN,tP)}) sur les mêmes mois"`:""}>${comp.length?`${compLbl}, mois comparables`:`Pas de mois complet en ${y-1}`}</span></div>
   </div>
   <div class="gap"></div>
@@ -1106,6 +1108,7 @@ function vSaisie(){
     <div class="kpi ${st.demarque?"alert":""}"><span class="lbl">Démarque connue</span><span class="v">${eur.format(st.demarque)}</span><span class="d">Démarque N-1 : ${n1st.demarque?eur.format(n1st.demarque):"—"}</span></div>
     <div class="kpi"><span class="lbl">Avoirs</span><span class="v">${eur.format(st.avoirs)}</span><span class="d">TTC obtenus ce mois</span></div>
     <div class="kpi hl"><span class="lbl">Taux de marge</span><span class="v">${pct(st.tauxCorr)} <span class="vm">(${eur.format(st.marge)})</span></span><span class="d">Taux N-1 : ${n1st.ca?pct(n1st.tauxCorr):"—"}</span></div>
+    ${marriKpi(y,m,st)}
     ${flKpi(y,m,st)}
   </div>
   <div class="panel flush"><div class="band band-s">Saisie ${esc(MOIS[m])} ${y}<span style="display:flex;gap:8px;align-items:center">${LOCK?`<span class="lockmsg" title="Pour taper à la main : Réglages ⚙ → Dossier des factures → Manuel">🔒 Import auto : saisie bloquée</span>`:""}<button class="pillbtn" data-act="addFourn">+ Fournisseur</button></span></div><div class="scroll sheet-scroll"><table class="sheet${LOCK?" locked":""}">
@@ -2973,6 +2976,42 @@ function flKpi(y,m,st){const v=flVentes(y,m),ids=flIds(),ach=Math.round(ids.redu
   const mg=v.ca-ach-v.ca*FL_DEM,tx=v.ca?mg/v.ca:null;
   return box(`${pct(tx)} <span class="vm">(−3 % démarque)</span>`,`Ventes ${eur.format(v.ca)} · achats ${eur.format(ach)}`,tx!=null&&tx<0?"alert":"")}
 const FL_DEM=0.03;
+/* v254 : MARGES ARRIÈRE (ristourne DIAPAR, BONI Groupe 20…) — versées une fois par an, l'année suivante.
+   Chaque mois : estimation = achats DIAPAR du mois × taux. Taux de l'année = montant reçu pour cette année ÷ ses achats DIAPAR (réel, une fois versé),
+   sinon celui de l'année d'avant (estimé), sinon un taux saisi. Réglage par magasin : reglages/general.marri = {recu:{"AAAA":montant}, taux:%}.
+   La marge de la saisie ne change pas : c'est une ligne en plus « Avec marges arrière ». */
+const MARRI0={clamart:{"2025":10418.65}}; // CLAMART : ristourne DIAPAR 2025 9 308,65 € (chèque du 03/06/26) + BONI 2025 1 110 € (virement Groupe 20 du 11/06/26), tableau RECETTE DEPENSE 2026 de la comptable
+const marriCfg=()=>{const r=(S.reglages&&S.reglages.marri)||{};return{recu:Object.assign({},MARRI0[S.store]||{},r.recu||{}),taux:r.taux}};
+function diaparIds(){const P=new Set(S.fourn.filter(f=>/DIAPAR/i.test(f.nom||"")).map(f=>f.id));return new Set(S.fourn.filter(f=>P.has(f.id)||(f.groupe&&P.has(f.groupe))).map(f=>f.id))}
+const achDiaparSt=(st,ids)=>{ids=ids||diaparIds();return Object.entries(st.par||{}).reduce((t,[k,v])=>t+(ids.has(k)?v:0),0)};
+function achDiaparAn(y){const ids=diaparIds();let t=0;for(let m=0;m<12;m++)t+=achDiaparSt(monthStats(y,m),ids);return t}
+function marriTaux(y){const c=marriCfg(),r=+c.recu[y]||0,r1=+c.recu[y-1]||0;
+  if(r){const a=achDiaparAn(y);if(a>0)return{t:r/a,src:"reel",an:y}}
+  if(r1){const a=achDiaparAn(y-1);if(a>0)return{t:r1/a,src:"estime",an:y-1}}
+  if(+c.taux>0)return{t:+c.taux/100,src:"saisi"};return null}
+const marriDet=T=>T.src==="reel"?"réel : "+pct(T.t)+" des achats DIAPAR":T.src==="estime"?"estimé : "+pct(T.t)+" des achats DIAPAR (taux "+T.an+")":"estimé : taux saisi "+pct(T.t);
+function marriKpi(y,m,st){const T=marriTaux(y);
+  if(!T)return `<div class="kpi" data-act="marricfg" style="cursor:pointer" title="Régler les marges arrière"><span class="lbl">Avec marges arrière</span><span class="v">—</span><span class="d">montant de la ristourne à saisir ›</span></div>`;
+  const est=achDiaparSt(st)*T.t;
+  return `<div class="kpi" data-act="marricfg" style="cursor:pointer" title="Marge + marges arrière estimées (ristourne DIAPAR, BONI…) : achats DIAPAR du mois × taux. Cliquez pour régler."><span class="lbl">Avec marges arrière ›</span><span class="v">${st.ca?pct((st.marge+est)/st.ca):"—"} <span class="vm">(+${eur.format(est)})</span></span><span class="d">${marriDet(T)}</span></div>`}
+function marriKpiAn(y,ms,marge,ca){const T=marriTaux(y);
+  if(!T)return `<div class="kpi" data-act="marricfg" style="cursor:pointer"><span class="lbl">Avec marges arrière</span><span class="v">—</span><span class="d">montant de la ristourne à saisir ›</span></div>`;
+  const ids=diaparIds(),est=ms.reduce((t,st)=>t+(st.ca>0?achDiaparSt(st,ids):0),0)*T.t;
+  return `<div class="kpi" data-act="marricfg" style="cursor:pointer" title="Cliquez pour régler les marges arrière"><span class="lbl">Avec marges arrière ›</span><span class="v">${ca?pct((marge+est)/ca):"—"} <span class="vm">(+${eur.format(est)})</span></span><span class="d">${marriDet(T)}</span></div>`}
+function marriCfgOuvrir(){const o=document.createElement("div");o.className="facov";o.id="marriPop";const y0=new Date().getFullYear();
+  const fill=()=>{const c=marriCfg(),ans=[y0-2,y0-1,y0];
+    o.innerHTML=`<div class="facbox" style="max-width:560px"><div class="band" style="display:flex;justify-content:space-between;align-items:center">Marges arrière — ${esc(storeNom())}<button class="btn small" data-mx="1">Fermer</button></div><div style="padding:14px 16px">
+      <p class="sub" style="margin:0 0 10px">Ristourne DIAPAR, BONI Groupe 20, RFA… versés l'année suivante. Tapez le <b>total reçu pour chaque année</b> (l'année des achats, pas celle du versement). Pour l'année en cours, GESMAR estime chaque mois : achats DIAPAR × taux de l'année précédente. La marge de la saisie ne change pas : la case « Avec marges arrière » s'ajoute à côté.</p>
+      <table style="width:100%"><thead><tr><th class="l">Année</th><th>Achats DIAPAR</th><th>Reçu pour l'année</th><th>Taux</th></tr></thead><tbody>${ans.map(y=>{const a=achDiaparAn(y),r=+c.recu[y]||0;return `<tr><td class="l"><b>${y}</b></td><td>${a?eur.format(a):"—"}</td><td><input data-mrecu="${y}" inputmode="decimal" value="${r?String(r).replace(".",","):""}" placeholder="${y===y0?"versé en "+(y+1):"€"}" style="width:120px;text-align:right"></td><td>${r&&a?pct(r/a):"—"}</td></tr>`}).join("")}</tbody></table>
+      <label class="sub" style="display:flex;gap:10px;align-items:center;margin-top:12px">Taux à utiliser si aucune année n'est connue (%)<input data-mtaux="1" inputmode="decimal" value="${c.taux?String(c.taux).replace(".",","):""}" style="width:80px;text-align:right"></label>
+      <div style="margin-top:14px;text-align:right"><button class="btn primary" data-msave="1">Enregistrer</button></div></div></div>`};
+  fill();
+  o.addEventListener("click",async e=>{if(e.target===o||e.target.closest("[data-mx]")){o.remove();return}
+    if(e.target.closest("[data-msave]")){const recu={};o.querySelectorAll("[data-mrecu]").forEach(i=>{const v=parseNum(i.value);if(v>0)recu[i.dataset.mrecu]=Math.round(v*100)/100});
+      const tv=parseNum(o.querySelector("[data-mtaux]").value),marri={recu,taux:tv>0?tv:null};
+      try{const ref=S.db.doc(P("reglages/general"));if(S.reglages)await ref.update({marri});else await ref.set({marri});S.reglages=Object.assign({},S.reglages||{},{marri});toast("Marges arrière enregistrées");o.remove();render()}catch(err){fail(err)}}});
+  document.getElementById("marriPop")?.remove();document.body.appendChild(o)}
+document.addEventListener("click",e=>{const b=e.target.closest('[data-act="marricfg"]');if(b){e.preventDefault();marriCfgOuvrir()}});
 function flCfgOuvrir(){const y=S.year,m=S.month,st=monthStats(y,m),o=document.createElement("div");o.className="facov";o.id="flPop";
   const fill=()=>{const ids=new Set(flIds()),L=S.fourn.filter(f=>!f.supprime&&!isParent(f)).sort((a,b)=>((st.par||{})[b.id]||0)-((st.par||{})[a.id]||0)||String(a.nom).localeCompare(String(b.nom)));
     o.innerHTML=`<div class="facbox" style="max-width:520px"><div class="band" style="display:flex;justify-content:space-between;align-items:center">Marge fruits et légumes<button class="btn small" data-flx="1">Fermer</button></div><div style="padding:14px 16px">
