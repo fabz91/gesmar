@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="254">
+<meta name="gm-version" content="255">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -647,8 +647,7 @@ function vSaisiePh(){
   <div class="grid kpis kpis-s" style="margin-bottom:12px">
     <div class="kpi"><span class="lbl">CA TTC du mois</span><span class="v">${eur.format(st.caTTC)}</span><span class="d">N-1 : ${n1st.caTTC?eur.format(n1st.caTTC):"—"}</span></div>
     <div class="kpi"><span class="lbl">Achats</span><span class="v">${eur.format(st.achats)}</span><span class="d">N-1 : ${n1st.achats?eur.format(n1st.achats):"—"}</span></div>
-    <div class="kpi hl"><span class="lbl">Taux de marge</span><span class="v">${pct(st.tauxCorr)} <span class="vm">(${eur.format(st.marge)})</span></span><span class="d">Taux N-1 : ${n1st.ca?pct(n1st.tauxCorr):"—"}</span></div>
-    ${marriKpi(y,m,st)}
+    <div class="kpi hl" data-act="marricfg" style="cursor:pointer" title="Marge = CA − achats + avoirs + marges arrière (ristourne DIAPAR, BONI…) estimées : achats DIAPAR × taux. Cliquez pour régler les marges arrière."><span class="lbl">Taux de marge</span><span class="v">${pct(st.tauxCorr)} <span class="vm">(${eur.format(st.marge)})</span></span><span class="d">Taux N-1 : ${n1st.ca?pct(n1st.tauxCorr):"—"}</span></div>
     ${flKpi(y,m,st)}
   </div>
   <div class="panel flush"><div class="band">Jours de ${esc(MOIS[m].toLowerCase())}</div><ul class="phlist"><li class="hd"><span class="j">Jour</span><span class="c">CA TTC</span><span class="a">Achats</span></li>${lst}</ul></div>
@@ -868,20 +867,21 @@ function monthStats(y,m){
   {const k=mkey(y,m);for(const a of avoirsObtenus())if(a.d.startsWith(k))r.avoirs+=a.v} /* v124-v130 : règles dans avoirsObtenus() */
   r.demarque=(doc&&Array.isArray(doc.demarque))?doc.demarque.reduce((t,x)=>t+(+x.montant||0),0):0;
   /* v141 : marge et taux = avoirs compris partout (pastilles, graphique, récapitulatif, N-1, inventaires) */
-  r.margeBrute=r.ca-r.achats;r.marge=r.margeBrute+r.avoirs;r.taux=r.ca?r.marge/r.ca:null;r.tauxCorr=r.taux;r.tauxHD=r.ca?(r.marge+r.demarque)/r.ca:null;return r}
+  {const T=marriTaux(y);r.marri=T?Math.round(achDiaparSt(r)*T.t*100)/100:0} /* v255 : marges arrière estimées comptées dans la marge */
+  r.margeBrute=r.ca-r.achats;r.marge=r.margeBrute+r.avoirs+r.marri;r.taux=r.ca?r.marge/r.ca:null;r.tauxCorr=r.taux;r.tauxHD=r.ca?(r.marge+r.demarque)/r.ca:null;return r}
 const dayISO=(y,m,d)=>y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
 /* Totaux entre deux inventaires : jours strictement après d1, jusqu'à d2 inclus (stock compté le soir de l'inventaire). */
 function periodStats(d1,d2){
-  const r={ca:0,caTTC:0,achats:0,demarque:0,jours:0,estimes:0,avoirs:0};
+  const r={ca:0,caTTC:0,achats:0,demarque:0,jours:0,estimes:0,avoirs:0,marri:0};const mIds=diaparIds();
   for(const a of avoirsObtenus())if(a.d>d1&&a.d<=d2)r.avoirs+=a.v; /* v141 : avoirs obtenus de la période */
   let y=+d1.slice(0,4),m=+d1.slice(5,7)-1;const ye=+d2.slice(0,4),me=+d2.slice(5,7)-1;
   while(y<ye||(y===ye&&m<=me)){
     const first=dayISO(y,m,1),last=dayISO(y,m,new Date(y,m+1,0).getDate());const doc=S.mois[mkey(y,m)];
-    if(first>d1&&last<=d2){const t=monthStats(y,m);r.ca+=t.ca;r.caTTC+=t.caTTC;r.achats+=t.achats;r.demarque+=t.demarque;r.jours+=t.jours;r.estimes+=t.estimes}
+    if(first>d1&&last<=d2){const t=monthStats(y,m);r.ca+=t.ca;r.caTTC+=t.caTTC;r.achats+=t.achats;r.marri+=t.marri||0;r.demarque+=t.demarque;r.jours+=t.jours;r.estimes+=t.estimes}
     else if(doc){
       for(const[dd,j]of Object.entries(doc.jours||{})){const iso=dayISO(y,m,+dd);if(!j||iso<=d1||iso>d2)continue;
         if(j.ca){r.jours++;r.caTTC+=j.ca;r.ca+=j.ca} /* v51 : tout en TTC (CA, achats, avoirs) */
-        for(const v of Object.values(j.achats||{}))r.achats+=v||0}
+        for(const v of Object.values(j.achats||{}))r.achats+=v||0;{const T=marriTaux(y);if(T)r.marri+=achDiaparJour(j,mIds)*T.t}}
       for(const x of(doc.demarque||[]))if(x.date>d1&&x.date<=d2)r.demarque+=+x.montant||0}
     m++;if(m>11){m=0;y++}}
   return r}
@@ -925,10 +925,10 @@ function vBord0(){
   const compLbl=comp.length?(comp.length===1?MOIS[comp[0][2]]:`${MC[comp[0][2]]}–${MC[comp[comp.length-1][2]]}`):"";
   const pAct=pv.filter(p=>p.ca>0&&p.jours>=20);const PT=pAct.reduce((a,p)=>({ca:a.ca+p.ca,ac:a.ac+p.achats-p.avoirs}),{ca:0,ac:0});const tauxPrev=PT.ca?(PT.ca-PT.ac)/PT.ca:null;
   const pts=(a,b)=>a==null||b==null?"—":((a-b)*100>=0?"+":"−")+Math.abs((a-b)*100).toFixed(1).replace(".",",")+" pt";
-  const T=act.reduce((a,s)=>({ca:a.ca+s.ca,caTTC:a.caTTC+s.caTTC,achats:a.achats+s.achats,avoirs:a.avoirs+s.avoirs,caN1:a.caN1+s.caN1,jours:a.jours+s.jours,estimes:a.estimes+s.estimes,n1:a.n1+s.n1,dem:a.dem+s.demarque}),{ca:0,caTTC:0,achats:0,avoirs:0,caN1:0,jours:0,estimes:0,n1:0,dem:0});
-  const taux=T.ca?(T.ca-T.achats+T.avoirs)/T.ca:null, tauxC=taux; /* v141 : avoirs compris */
+  const T=act.reduce((a,s)=>({ca:a.ca+s.ca,caTTC:a.caTTC+s.caTTC,achats:a.achats+s.achats,avoirs:a.avoirs+s.avoirs,marri:a.marri+(s.marri||0),caN1:a.caN1+s.caN1,jours:a.jours+s.jours,estimes:a.estimes+s.estimes,n1:a.n1+s.n1,dem:a.dem+s.demarque}),{ca:0,caTTC:0,achats:0,avoirs:0,marri:0,caN1:0,jours:0,estimes:0,n1:0,dem:0});
+  const taux=T.ca?(T.ca-T.achats+T.avoirs+(T.marri||0))/T.ca:null, tauxC=taux; /* v141 : avoirs compris */
   /* v142 : N-1 des pastilles = mêmes mois de l'année d'avant (mois avec du CA cette année) */
-  const P1=ms.reduce((a,s,m)=>s.ca>0?{ca:a.ca+pv[m].ca,achats:a.achats+pv[m].achats,avoirs:a.avoirs+pv[m].avoirs,dem:a.dem+pv[m].demarque}:a,{ca:0,achats:0,avoirs:0,dem:0});
+  const P1=ms.reduce((a,s,m)=>s.ca>0?{ca:a.ca+pv[m].ca,achats:a.achats+pv[m].achats,avoirs:a.avoirs+pv[m].avoirs,marri:a.marri+(pv[m].marri||0),dem:a.dem+pv[m].demarque}:a,{ca:0,achats:0,avoirs:0,marri:0,dem:0});
   const enc=S.avoirs.filter(a=>EN_COURS.includes(a.statut));const encM=enc.reduce((s,a)=>s+(a.montant||0),0);
   const late=S.avoirs.filter(isLate);const sansMontant=enc.filter(a=>!a.montant).length;
   const actF=act.filter(s=>s.jours>=20); /* v144 : meilleur / plus faible mois parmi les mois d'au moins 20 jours */
@@ -961,8 +961,7 @@ function vBord0(){
     <div class="kpi"><span class="lbl">Achats cumulés</span><span class="v">${eur.format(T.achats)}</span><span class="d">Achats N-1 : ${P1.achats?eur.format(P1.achats):"—"}</span></div>
     <div class="kpi ${T.dem?"alert":""}"><span class="lbl">Démarque connue</span><span class="v">${eur.format(T.dem)}</span><span class="d">Démarque N-1 : ${P1.dem?eur.format(P1.dem):"—"}</span></div>
     <div class="kpi"><span class="lbl">Avoirs</span><span class="v">${eur.format(T.avoirs)}</span><span class="d">TTC obtenus</span></div>
-    <div class="kpi hl"><span class="lbl">Taux de marge</span><span class="v">${pct(tauxC)} <span class="vm">(${eur.format(T.ca-T.achats+T.avoirs)})</span></span><span class="d">Taux N-1 : ${P1.ca?pct((P1.ca-P1.achats+P1.avoirs)/P1.ca):"—"}</span></div>
-    ${marriKpiAn(y,ms,T.ca-T.achats+T.avoirs,T.ca)}
+    <div class="kpi hl" data-act="marricfg" style="cursor:pointer" title="Marge = CA − achats + avoirs + marges arrière (ristourne DIAPAR, BONI…) estimées : achats DIAPAR × taux. Cliquez pour régler les marges arrière."><span class="lbl">Taux de marge</span><span class="v">${pct(tauxC)} <span class="vm">(${eur.format(T.ca-T.achats+T.avoirs+(T.marri||0))})</span></span><span class="d">Taux N-1 : ${P1.ca?pct((P1.ca-P1.achats+P1.avoirs+(P1.marri||0))/P1.ca):"—"}</span></div>
     <div class="kpi ${evo==null?"":evo>=0?"hl":"alert"}"><span class="lbl">CA vs ${y-1}</span><span class="v">${evo==null?"—":(evo>=0?"+":"")+pct(evo)}</span><span class="d" ${comp.length?`title="Marge ${pct(tN)} contre ${pct(tP)} (${pts(tN,tP)}) sur les mêmes mois"`:""}>${comp.length?`${compLbl}, mois comparables`:`Pas de mois complet en ${y-1}`}</span></div>
   </div>
   <div class="gap"></div>
@@ -971,7 +970,7 @@ function vBord0(){
     <tbody>${ms.map((s,m)=>{const ev=s.n1&&s.caTTC&&s.jours>=20&&!s.n1Inc?(s.caTTC/s.n1-1):null;const n=(S.mois[mkey(y,m)]||{}).note;
       return `<tr class="${s.ca?"":"muted"}"><td class="l"><a href="#" data-goto="${m}" style="color:inherit">${MOIS[m]}</a>${n?` <span title="${esc(n)}" class="pill s-a_reclamer">note</span>`:""}</td><td>${s.jours||"—"}</td><td>${s.caTTC?eur.format(s.caTTC):"—"}</td><td>${s.n1?eur.format(s.n1)+(s.n1Inc?`<span class="hist" title="Mois ${y-1} incomplet"> ⚠</span>`:""):"—"}</td>
       <td class="${ev>0?"pos":ev<0?"neg":""}">${ev==null?"—":(ev>0?"+":"")+pct(ev)}</td><td>${s.achats?eur.format(s.achats):"—"}</td><td>${s.ca?eur.format(s.marge):"—"}</td><td><b>${pct(s.taux)}</b></td><td>${pct(s.n1Taux)}</td><td class="${s.taux!=null&&s.n1Taux!=null&&s.jours>=20?(s.taux>=s.n1Taux?"pos":"neg"):""}">${s.ca&&s.jours>=20?pts(s.taux,s.n1Taux):"—"}</td><td>${s.avoirs?eur.format(s.avoirs):"—"}</td></tr>`}).join("")}
-    <tr class="tot"><td class="l">Total</td><td></td><td>${eur.format(T.caTTC)}</td><td>${T.n1?eur.format(T.n1):"—"}</td><td></td><td>${eur.format(T.achats)}</td><td>${eur.format(T.ca-T.achats+T.avoirs)}</td><td>${pct(taux)}</td><td>${pct(tauxPrev)}</td><td></td><td>${eur.format(T.avoirs)}</td></tr>
+    <tr class="tot"><td class="l">Total</td><td></td><td>${eur.format(T.caTTC)}</td><td>${T.n1?eur.format(T.n1):"—"}</td><td></td><td>${eur.format(T.achats)}</td><td>${eur.format(T.ca-T.achats+T.avoirs+(T.marri||0))}</td><td>${pct(taux)}</td><td>${pct(tauxPrev)}</td><td></td><td>${eur.format(T.avoirs)}</td></tr>
     </tbody></table></div></div>
   <div class="gap"></div>
   <div class="grid three">
@@ -1033,12 +1032,12 @@ function chart(ms,pv,yr){
 function vInventaires(y){
   const inv=(S.inv||[]).slice().sort((a,b)=>a.date.localeCompare(b.date));
   const per=[];for(let i=1;i<inv.length;i++){const a=inv[i-1],b=inv[i];const p=periodStats(a.date,b.date);
-    const marge=p.ca-p.achats+p.avoirs, reelle=p.ca-(p.achats+(+a.valeur||0)-(+b.valeur||0))+p.avoirs; /* v141 : avoirs compris */
+    const marge=p.ca-p.achats+p.avoirs+(p.marri||0), reelle=p.ca-(p.achats+(+a.valeur||0)-(+b.valeur||0))+p.avoirs+(p.marri||0); /* v141 : avoirs compris */
     per.push({a,b,p,marge,reelle,tA:p.ca?marge/p.ca:null,tR:p.ca?reelle/p.ca:null,tHD:p.ca?(reelle+p.demarque)/p.ca:null})}
   // période en cours depuis le dernier inventaire (marge sur achats seulement)
   const lastInv=inv[inv.length-1];const today=todayISO();
   const cur=lastInv&&lastInv.date<today?periodStats(lastInv.date,today):null;
-  const curT=cur&&cur.ca?(cur.ca-cur.achats+cur.avoirs)/cur.ca:null;
+  const curT=cur&&cur.ca?(cur.ca-cur.achats+cur.avoirs+(cur.marri||0))/cur.ca:null;
   return `<div class="panel flush"><div class="band">Inventaires et marge réelle<button class="pillbtn" data-act="invVideor" title="Lire un fichier d'inventaire exporté de Videor (CSV)">📂 Importer un inventaire Videor</button></div>
   <div style="padding:14px 16px 4px">
     <form id="invForm" class="row" style="margin-bottom:12px">
@@ -1107,8 +1106,7 @@ function vSaisie(){
     <div class="kpi"><span class="lbl">Achats</span><span class="v">${eur.format(st.achats)}</span><span class="d">Achats N-1 : ${n1st.achats?eur.format(n1st.achats):"—"}</span></div>
     <div class="kpi ${st.demarque?"alert":""}"><span class="lbl">Démarque connue</span><span class="v">${eur.format(st.demarque)}</span><span class="d">Démarque N-1 : ${n1st.demarque?eur.format(n1st.demarque):"—"}</span></div>
     <div class="kpi"><span class="lbl">Avoirs</span><span class="v">${eur.format(st.avoirs)}</span><span class="d">TTC obtenus ce mois</span></div>
-    <div class="kpi hl"><span class="lbl">Taux de marge</span><span class="v">${pct(st.tauxCorr)} <span class="vm">(${eur.format(st.marge)})</span></span><span class="d">Taux N-1 : ${n1st.ca?pct(n1st.tauxCorr):"—"}</span></div>
-    ${marriKpi(y,m,st)}
+    <div class="kpi hl" data-act="marricfg" style="cursor:pointer" title="Marge = CA − achats + avoirs + marges arrière (ristourne DIAPAR, BONI…) estimées : achats DIAPAR × taux. Cliquez pour régler les marges arrière."><span class="lbl">Taux de marge</span><span class="v">${pct(st.tauxCorr)} <span class="vm">(${eur.format(st.marge)})</span></span><span class="d">Taux N-1 : ${n1st.ca?pct(n1st.tauxCorr):"—"}</span></div>
     ${flKpi(y,m,st)}
   </div>
   <div class="panel flush"><div class="band band-s">Saisie ${esc(MOIS[m])} ${y}<span style="display:flex;gap:8px;align-items:center">${LOCK?`<span class="lockmsg" title="Pour taper à la main : Réglages ⚙ → Dossier des factures → Manuel">🔒 Import auto : saisie bloquée</span>`:""}<button class="pillbtn" data-act="addFourn">+ Fournisseur</button></span></div><div class="scroll sheet-scroll"><table class="sheet${LOCK?" locked":""}">
@@ -2979,29 +2977,26 @@ const FL_DEM=0.03;
 /* v254 : MARGES ARRIÈRE (ristourne DIAPAR, BONI Groupe 20…) — versées une fois par an, l'année suivante.
    Chaque mois : estimation = achats DIAPAR du mois × taux. Taux de l'année = montant reçu pour cette année ÷ ses achats DIAPAR (réel, une fois versé),
    sinon celui de l'année d'avant (estimé), sinon un taux saisi. Réglage par magasin : reglages/general.marri = {recu:{"AAAA":montant}, taux:%}.
-   La marge de la saisie ne change pas : c'est une ligne en plus « Avec marges arrière ». */
-const MARRI0={clamart:{"2025":10418.65}}; // CLAMART : ristourne DIAPAR 2025 9 308,65 € (chèque du 03/06/26) + BONI 2025 1 110 € (virement Groupe 20 du 11/06/26), tableau RECETTE DEPENSE 2026 de la comptable
-const marriCfg=()=>{const r=(S.reglages&&S.reglages.marri)||{};return{recu:Object.assign({},MARRI0[S.store]||{},r.recu||{}),taux:r.taux}};
+   v255 : comptées directement dans la marge (monthStats, periodStats), plus de case à part. */
+var MARRI0={clamart:{"2025":10418.65}}; // CLAMART : ristourne DIAPAR 2025 9 308,65 € (chèque du 03/06/26) + BONI 2025 1 110 € (virement Groupe 20 du 11/06/26), tableau RECETTE DEPENSE 2026 de la comptable
+function marriCfg(){const r=(S.reglages&&S.reglages.marri)||{};return{recu:Object.assign({},MARRI0[S.store]||{},r.recu||{}),taux:r.taux}}
 function diaparIds(){const P=new Set(S.fourn.filter(f=>/DIAPAR/i.test(f.nom||"")).map(f=>f.id));return new Set(S.fourn.filter(f=>P.has(f.id)||(f.groupe&&P.has(f.groupe))).map(f=>f.id))}
-const achDiaparSt=(st,ids)=>{ids=ids||diaparIds();return Object.entries(st.par||{}).reduce((t,[k,v])=>t+(ids.has(k)?v:0),0)};
-function achDiaparAn(y){const ids=diaparIds();let t=0;for(let m=0;m<12;m++)t+=achDiaparSt(monthStats(y,m),ids);return t}
-function marriTaux(y){const c=marriCfg(),r=+c.recu[y]||0,r1=+c.recu[y-1]||0;
-  if(r){const a=achDiaparAn(y);if(a>0)return{t:r/a,src:"reel",an:y}}
-  if(r1){const a=achDiaparAn(y-1);if(a>0)return{t:r1/a,src:"estime",an:y-1}}
-  if(+c.taux>0)return{t:+c.taux/100,src:"saisi"};return null}
-const marriDet=T=>T.src==="reel"?"réel : "+pct(T.t)+" des achats DIAPAR":T.src==="estime"?"estimé : "+pct(T.t)+" des achats DIAPAR (taux "+T.an+")":"estimé : taux saisi "+pct(T.t);
-function marriKpi(y,m,st){const T=marriTaux(y);
-  if(!T)return `<div class="kpi" data-act="marricfg" style="cursor:pointer" title="Régler les marges arrière"><span class="lbl">Avec marges arrière</span><span class="v">—</span><span class="d">montant de la ristourne à saisir ›</span></div>`;
-  const est=achDiaparSt(st)*T.t;
-  return `<div class="kpi" data-act="marricfg" style="cursor:pointer" title="Marge + marges arrière estimées (ristourne DIAPAR, BONI…) : achats DIAPAR du mois × taux. Cliquez pour régler."><span class="lbl">Avec marges arrière ›</span><span class="v">${st.ca?pct((st.marge+est)/st.ca):"—"} <span class="vm">(+${eur.format(est)})</span></span><span class="d">${marriDet(T)}</span></div>`}
-function marriKpiAn(y,ms,marge,ca){const T=marriTaux(y);
-  if(!T)return `<div class="kpi" data-act="marricfg" style="cursor:pointer"><span class="lbl">Avec marges arrière</span><span class="v">—</span><span class="d">montant de la ristourne à saisir ›</span></div>`;
-  const ids=diaparIds(),est=ms.reduce((t,st)=>t+(st.ca>0?achDiaparSt(st,ids):0),0)*T.t;
-  return `<div class="kpi" data-act="marricfg" style="cursor:pointer" title="Cliquez pour régler les marges arrière"><span class="lbl">Avec marges arrière ›</span><span class="v">${ca?pct((marge+est)/ca):"—"} <span class="vm">(+${eur.format(est)})</span></span><span class="d">${marriDet(T)}</span></div>`}
+function achDiaparSt(st,ids){ids=ids||diaparIds();return Object.entries(st.par||{}).reduce((t,[k,v])=>t+(ids.has(k)?v:0),0)}
+// v255 : achats DIAPAR lus directement dans la saisie (sans monthStats, qui compte maintenant les marges arrière)
+function achDiaparJour(j,ids){let t=0;for(const[k,v]of Object.entries((j&&j.achats)||{}))if(v&&ids.has(k))t+=v;return t}
+function achDiaparMoisRaw(y,m,ids){const doc=S.mois[mkey(y,m)];let t=0;if(doc&&doc.jours)for(const j of Object.values(doc.jours))t+=achDiaparJour(j,ids);return t}
+var MRC={};
+function achDiaparAn(y){const ids=diaparIds();let t=0;for(let m=0;m<12;m++)t+=achDiaparMoisRaw(y,m,ids);return t}
+function marriTaux(y){if(MRC.mois!==S.mois||MRC.fourn!==S.fourn||MRC.reg!==S.reglages||MRC.store!==S.store)MRC={mois:S.mois,fourn:S.fourn,reg:S.reglages,store:S.store,v:{}};
+  if(y in MRC.v)return MRC.v[y];const c=marriCfg(),r=+c.recu[y]||0,r1=+c.recu[y-1]||0;let T=null;
+  if(r){const a=achDiaparAn(y);if(a>0)T={t:r/a,src:"reel",an:y}}
+  if(!T&&r1){const a=achDiaparAn(y-1);if(a>0)T={t:r1/a,src:"estime",an:y-1}}
+  if(!T&&+c.taux>0)T={t:+c.taux/100,src:"saisi"};return MRC.v[y]=T}
+const marriDet=T=>!T?"marges arrière : montant à régler":T.src==="reel"?"marges arrière réelles : "+pct(T.t)+" des achats DIAPAR":T.src==="estime"?"marges arrière estimées : "+pct(T.t)+" des achats DIAPAR (taux "+T.an+")":"marges arrière estimées : taux saisi "+pct(T.t);
 function marriCfgOuvrir(){const o=document.createElement("div");o.className="facov";o.id="marriPop";const y0=new Date().getFullYear();
   const fill=()=>{const c=marriCfg(),ans=[y0-2,y0-1,y0];
     o.innerHTML=`<div class="facbox" style="max-width:560px"><div class="band" style="display:flex;justify-content:space-between;align-items:center">Marges arrière — ${esc(storeNom())}<button class="btn small" data-mx="1">Fermer</button></div><div style="padding:14px 16px">
-      <p class="sub" style="margin:0 0 10px">Ristourne DIAPAR, BONI Groupe 20, RFA… versés l'année suivante. Tapez le <b>total reçu pour chaque année</b> (l'année des achats, pas celle du versement). Pour l'année en cours, GESMAR estime chaque mois : achats DIAPAR × taux de l'année précédente. La marge de la saisie ne change pas : la case « Avec marges arrière » s'ajoute à côté.</p>
+      <p class="sub" style="margin:0 0 10px">Ristourne DIAPAR, BONI Groupe 20, RFA… versés l'année suivante. Tapez le <b>total reçu pour chaque année</b> (l'année des achats, pas celle du versement). Pour l'année en cours, GESMAR estime chaque mois : achats DIAPAR × taux de l'année précédente. Ces marges arrière sont comptées automatiquement dans le taux de marge (saisie, tableau de bord, inventaires).</p>
       <table style="width:100%"><thead><tr><th class="l">Année</th><th>Achats DIAPAR</th><th>Reçu pour l'année</th><th>Taux</th></tr></thead><tbody>${ans.map(y=>{const a=achDiaparAn(y),r=+c.recu[y]||0;return `<tr><td class="l"><b>${y}</b></td><td>${a?eur.format(a):"—"}</td><td><input data-mrecu="${y}" inputmode="decimal" value="${r?String(r).replace(".",","):""}" placeholder="${y===y0?"versé en "+(y+1):"€"}" style="width:120px;text-align:right"></td><td>${r&&a?pct(r/a):"—"}</td></tr>`}).join("")}</tbody></table>
       <label class="sub" style="display:flex;gap:10px;align-items:center;margin-top:12px">Taux à utiliser si aucune année n'est connue (%)<input data-mtaux="1" inputmode="decimal" value="${c.taux?String(c.taux).replace(".",","):""}" style="width:80px;text-align:right"></label>
       <div style="margin-top:14px;text-align:right"><button class="btn primary" data-msave="1">Enregistrer</button></div></div></div>`};
