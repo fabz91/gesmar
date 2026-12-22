@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="256">
+<meta name="gm-version" content="257">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -426,9 +426,22 @@ th.vton{color:var(--green)}
 svg.vtch{width:100%;height:auto;display:block}
 
 /* ---- v154 : GESMAR Web sur téléphone (classe body.ph) : 3 onglets, saisie d'un jour à la fois, avoirs en cartes ---- */
-body.ph nav.tabs button[data-tab="fourn"],body.ph nav.tabs button[data-tab="emb"],body.ph nav.tabs button[data-tab="fid"],body.ph nav.tabs button[data-tab="vente"]{display:none}
-body.ph nav.tabs{flex-wrap:nowrap;gap:6px}
-body.ph nav.tabs button{width:auto;flex:1 1 0;min-width:0;padding:6px 4px;font-size:12px;white-space:normal;line-height:1.15;min-height:44px}
+body.ph nav.tabs button[data-tab="vente"]{display:none}
+/* v257 : les 7 onglets du PC sur téléphone, sur 2 lignes (4 + 3) */
+body.ph nav.tabs{flex-wrap:wrap;gap:6px}
+body.ph nav.tabs button{width:auto;flex:1 1 calc(25% - 6px);min-width:0;padding:6px 2px;font-size:11px;letter-spacing:0;white-space:normal;line-height:1.15;min-height:42px}
+/* v257 : Emballage, Fidélité, contrôle DIAPAR en cartes */
+.phc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:11px 13px;margin-bottom:10px;box-shadow:var(--shadow)}
+.phc.al{box-shadow:inset 4px 0 0 #d97706,var(--shadow)}.phc.ko{box-shadow:inset 4px 0 0 var(--red),var(--shadow)}
+.phc .h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.phc .h b{font-size:16px}
+.phc .e{font-size:14px;line-height:1.35;margin-top:4px}.phc .e small{display:block;font-size:12.5px}
+.phc .g{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin-top:8px;font-size:14px}
+.phc .g>div{display:flex;justify-content:space-between;gap:8px;min-width:0}.phc .g span{color:var(--muted)}.phc .g b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.phc .m{color:var(--muted);font-size:12.5px;margin-top:6px;overflow-wrap:anywhere}
+.phc table{width:100%;margin-top:6px;font-size:13px;table-layout:fixed;min-width:0}.phc table th,.phc table td{padding:6px 2px;white-space:normal;overflow-wrap:anywhere}.phc table th:first-child{width:25%}
+.phc[data-embm]{cursor:pointer}
+body.ph #fidFen table{width:100%;min-width:0;table-layout:fixed;font-size:13px}body.ph #fidFen th,body.ph #fidFen td{white-space:normal;padding:7px 3px;letter-spacing:0}
+.phh{background:var(--red);color:var(--on-red);font-weight:800;font-size:13px;letter-spacing:.07em;text-transform:uppercase;text-align:center;border-radius:var(--r);padding:9px 10px;margin:16px 0 8px}
 body.ph .appico{position:relative;cursor:pointer}
 body.ph .appico .sw{position:absolute;left:-6px;bottom:-6px;width:18px;height:18px;border-radius:50%;background:#fff;border:1.5px solid var(--green);color:var(--green);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 body.ph .appico .sw svg{width:12px;height:12px}
@@ -526,7 +539,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=256;
+const APP_VERSION=257;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -555,10 +568,10 @@ const $=s=>document.querySelector(s);
 /* ================= v154 : GESMAR Web sur téléphone =================
    Même adresse que GESTIME Web (fabz91.github.io) : une seule icône « GES » sur l'iPhone ; on passe de GESMAR à GESTIME
    en touchant l'icône du logiciel (en haut à gauche). Connexion G20 partagée avec GESTIME (même jeton, gardé sur le téléphone).
-   Sur le téléphone : 3 onglets (Tableau de bord, Saisie, Avoirs), saisie d'un jour à la fois, avoirs en cartes. */
+   Sur le téléphone : les onglets du PC (v257), saisie d'un jour à la fois, avoirs en cartes. */
 const WEBM=!window.api;
 const PHW=()=>WEBM&&Math.min(window.innerWidth||9999,(screen&&screen.width)||9999)<=640;
-const PH_TABS=["bord","saisie","dem","avoirs"];
+const PH_TABS=["bord","saisie","dem","avoirs","emb","fid","fourn"]; // v257 : tous les onglets du PC
 function phApply(){const on=PHW();document.body.classList.toggle("ph",on);if(on&&!PH_TABS.includes(S.tab))S.tab="bord";if(on&&S.avVue==="auto")S.avVue="man";return on}
 let phW=window.innerWidth;window.addEventListener("resize",()=>{if(Math.abs(window.innerWidth-phW)<40)return;phW=window.innerWidth;const was=document.body.classList.contains("ph");if(phApply()!==was)render()});
 try{if(WEBM)localStorage.setItem("ges-app","gesmar")}catch(e){}
@@ -904,7 +917,7 @@ function render(){
   const active=document.activeElement&&document.activeElement.id;
   const ph=phApply();
   app.classList.toggle("wide",S.tab==="saisie"&&!ph);
-  app.innerHTML=(ph?{bord:vBord,saisie:vSaisiePh,dem:vDem,avoirs:vAvoirsPh}:{bord:vBord,saisie:vSaisie,dem:vDem,avoirs:vAvoirs,fourn:vFourn,emb:vEmb,fid:vFid})[S.tab]?.()??vBord();
+  app.innerHTML=(ph?{bord:vBord,saisie:vSaisiePh,dem:vDem,avoirs:vAvoirsPh,emb:vEmb,fid:vFid,fourn:vFourn}:{bord:vBord,saisie:vSaisie,dem:vDem,avoirs:vAvoirs,fourn:vFourn,emb:vEmb,fid:vFid})[S.tab]?.()??vBord();
   if(ph&&S.tab==="avoirs"&&S.edit&&!S._phEd){S._phEd=1;const f=$("#avForm");if(f)f.scrollIntoView({block:"start"})}if(!S.edit)S._phEd=0; // v77 : onglet Fournisseurs (simple) revenu
   if(active){const el=document.getElementById(active);if(el&&el.tagName!=="BUTTON"&&!el.closest("#modalRoot"))el.focus()}
   facBadge();if(S.fac&&S.fac.ouvert)facRender();
@@ -2034,6 +2047,9 @@ function ctlPanel(){const R=Object.values(S.ctl||{}).filter(r=>r&&r.ym).sort((a,
   const rows=R.map(r=>`<tr><td class="l"><b>${MO[+r.ym.slice(5,7)-1]} ${r.ym.slice(0,4)}</b></td><td>${e2(r.epD)}</td><td>${e2(r.epG)}</td>${ec(r.epD,r.epG)}<td>${e2(r.frD)}</td><td>${e2(r.frG)}</td>${ec(r.frD,r.frG)}</tr>`+
     (r.manque||[]).map(x=>`<tr><td></td><td colspan="6" class="l"><span class="neg">⚠️ Facture absente de la saisie</span> : ${esc(x.f)} — ${frDate(x.date)} — ${e2(x.ttc)} → colonne ${x.col==="epicerie"?"ÉPICERIE":x.col==="aa"?"A/A":"FRAIS"} ${facDepart()&&x.date>=facDepart()?`<span class="muted">(après le départ de la lecture automatique : voir « Factures à importer »)</span>`:`<button class="btn small" data-ctl="add" data-d="${esc(x.date)}" data-c="${esc(x.col)}" data-m="${x.ttc}" data-f="${esc(x.f)}">Ajouter</button>`}</td></tr>`).join("")).join("");
   const nb=R.reduce((s,r)=>s+(r.manque||[]).length,0);
+  if(PHW())return`<div class="phh">Contrôle des achats DIAPAR${nb?` · ${nb} facture(s) manquante(s)`:""}</div>`+R.map(r=>`<div class="phc${(r.manque||[]).length?" ko":""}"><div class="h"><b>${MO[+r.ym.slice(5,7)-1]} ${r.ym.slice(0,4)}</b></div>
+    <table><thead><tr><th class="l"></th><th>DIAPAR</th><th>Saisie</th><th>Écart</th></tr></thead><tbody><tr><td class="l">Épicerie</td><td>${e2(r.epD)}</td><td>${e2(r.epG)}</td>${ec(r.epD,r.epG)}</tr><tr><td class="l">Frais + A/A</td><td>${e2(r.frD)}</td><td>${e2(r.frG)}</td>${ec(r.frD,r.frG)}</tr></tbody></table>
+    ${(r.manque||[]).map(x=>`<div class="m"><span class="neg">⚠️ Facture absente de la saisie</span> : ${esc(x.f)}, ${frDate(x.date)}, ${e2(x.ttc)} (${x.col==="epicerie"?"ÉPICERIE":x.col==="aa"?"A/A":"FRAIS"})${facDepart()&&x.date>=facDepart()?"":` <button class="btn small" data-ctl="add" data-d="${esc(x.date)}" data-c="${esc(x.col)}" data-m="${x.ttc}" data-f="${esc(x.f)}">Ajouter</button>`}</div>`).join("")}</div>`).join("")+`<p class="phnote">Totaux TTC selon DIAPAR comparés à la saisie. ✓ = moins de 1 € d'écart.</p>`;
   return`<div class="panel flush" style="margin-top:16px"><div class="band">Contrôle des achats DIAPAR — états récapitulatifs de l'intranet${nb?` <span class="neg">· ${nb} facture(s) manquante(s)</span>`:""}${window.gesDiapar?` <button class="pillbtn" data-ctl="go">${CTL.busy?"Contrôle en cours…":"↻ Contrôler"}</button>`:""}</div><div class="scroll"><table><thead><tr><th class="l">Mois</th><th>Épicerie DIAPAR</th><th>Épicerie saisie</th><th>Écart</th><th>Frais DIAPAR</th><th>Frais + A/A saisis</th><th>Écart</th></tr></thead><tbody>${rows}</tbody></table></div>
   <div class="muted" style="font-size:12px;padding:8px 14px">Totaux TTC des factures du mois selon DIAPAR (état récapitulatif STM235 / STM235F) comparés à la saisie GESMAR. ✓ = moins de 1 € d'écart.${CTL.msg?" "+esc(CTL.msg):""}</div></div>`}
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-ctl]");if(!b)return;e.preventDefault();
@@ -3747,10 +3763,20 @@ function fidCarte(c){if(!c||!c.lignes)return null;const ch=fidChoix();
 const FID_MOIS=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 const fidD=iso=>iso?iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4):"—";
 function fidLimite(r){const b=r.mis||r.date;if(!b)return"";const d=new Date(b+"T12:00:00");d.setDate(d.getDate()+30);return d.toISOString().slice(0,10)}
+// v257 : téléphone, un relevé de fidélité = une carte (DIAPAR, caisse, écart)
+function fidPh(r,mag,auj){const e2=v=>eur2.format(v||0),c=fidCaisse(mag,r.au),ca=fidCarte(c),lim=fidLimite(r),st=String(r.statut||"").trim(),val=/^(valid(e|é|ated)?|done|ok)$/i.test(st),hors=/hors/i.test(st),ret=lim&&lim<auj;
+  const etat=val?`<span class="pos">✓ validé</span>`:hors?`<span class="neg">hors délai</span>`:lim?`<span class="${ret?"neg":"hist"}">${ret?"⚠️ délai dépassé":"à valider avant le"} ${fidD(lim)}</span>`:"";
+  const ec=(a,b)=>{if(a==null||b==null)return"<td>—</td>";const e=Math.round((b-a)*100)/100;return `<td class="${Math.abs(e)<1?"pos":"neg"}"><b>${Math.abs(e)<1?"✓":(e>0?"+":"")+e2(e)}</b></td>`},lk=v=>`<a href="#" data-fidcs="${esc(r.au)}" style="color:inherit;text-decoration:underline dotted">${e2(v)}</a>`;
+  const ok=c&&!c.err&&c.n,x=!ok?`<td colspan="2" class="l muted">${!c?"Lecture…":c.err?esc(c.err):"Pas de caisse ce mois-ci"}</td>`:"";
+  return `<div class="phc${!val&&(hors||ret)?" ko":""}"><div class="h"><b>${FID_MOIS[+r.au.slice(5,7)-1]} ${r.au.slice(0,4)}</b><b>${e2(r.total.ttc)}</b></div><div class="e">${etat}</div>
+    <table><thead><tr><th class="l"></th><th>DIAPAR</th><th>Caisse</th><th>Écart</th></tr></thead><tbody>
+    <tr><td class="l">Remise imm.</td><td>${e2(r.ri.ttc)}</td>${ok?`<td>${lk(c.rem)}</td>${ec(c.rem,r.ri.ttc)}`:x}</tr>
+    <tr><td class="l">Avantage carte</td><td>${e2(r.carte.ttc)}</td>${ok?`<td>${ca?lk(ca.ca):"—"}</td>${ec(ca?ca.ca:null,r.carte.ttc)}`:x}</tr></tbody></table>
+    <div class="m">${[r.bonus&&r.bonus.ttc?"dont bonus "+e2(r.bonus.ttc):"",r.ref?"réf. "+esc(r.ref):"",ok&&c.n<c.nj?"caisse : "+c.n+" jours sur "+c.nj:""].filter(Boolean).join(" · ")}</div></div>`}
 function vFid(){const mag=S.store;fidEnLigne(mag);if(window.gesDiapar&&(!FIDC.ges[mag]||(FIDC.ges[mag]!=="cours"&&Date.now()-FIDC.ges[mag]>600000)))setTimeout(fidGes,0);
   const R=fidReleves(mag),e2=v=>eur2.format(v||0),auj=todayISO();
   const head=`<div class="panel" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>${esc(storeNom())} · Relevés de fidélité DIAPAR</b><div class="muted" style="font-size:13px;margin-top:4px">Remise immédiate et avantage sur carte remboursés par DIAPAR, comparés à la caisse du même mois. À contrôler et valider sur l'intranet <b>sous 30 jours</b>, sinon DIAPAR ne règle pas. GESMAR ne valide rien sur le site.</div></div>
-    <label class="btn">📄 Importer un relevé (PDF)<input type="file" id="fidImp" accept=".pdf,application/pdf" multiple hidden></label></div></div>`;
+    ${PHW()?"":`<label class="btn">📄 Importer un relevé (PDF)<input type="file" id="fidImp" accept=".pdf,application/pdf" multiple hidden></label>`}</div></div>`;
   if(!R.length)return head+`<div class="panel"><div class="muted">${FIDC.busy[mag]?"Lecture des relevés…":"Aucun relevé de fidélité pour "+esc(storeNom())+". Ils arrivent tout seuls avec la relève DIAPAR de GES (PC du magasin, version 1.0.10) ; sinon importez un PDF « Releve_Fid_… » de l'intranet (Comptabilité › Relevés)."}</div></div>`;
   const ec=(a,b)=>{if(a==null||b==null)return`<td>—</td>`;const e=Math.round((b-a)*100)/100;return`<td class="${Math.abs(e)<1?"pos":"neg"}"><b>${Math.abs(e)<1?"✓":(e>0?"+":"")+e2(e)}</b></td>`};
   const rows=R.map(r=>{const c=fidCaisse(mag,r.au),ca=fidCarte(c),lim=fidLimite(r),st=String(r.statut||"").trim(),val=/^(valid(e|é|ated)?|done|ok)$/i.test(st),retard=lim&&lim<auj;
@@ -3760,6 +3786,7 @@ function vFid(){const mag=S.store;fidEnLigne(mag);if(window.gesDiapar&&(!FIDC.ge
     else if(c)cs=`<td><a href="#" data-fidcs="${esc(r.au)}" title="Voir le détail jour par jour de la caisse" style="color:inherit;text-decoration:underline dotted">${e2(c.rem)}</a>${c.n<c.nj?`<br><small class="muted">${c.n} j sur ${c.nj}</small>`:""}</td>${ec(c.rem,r.ri.ttc)}<td>${ca?`<a href="#" data-fidcs="${esc(r.au)}" title="Voir le détail jour par jour de la caisse" style="color:inherit;text-decoration:underline dotted">${e2(ca.ca)}</a>`+`<br><small class="muted">${esc(ca.nm)}${ca.devine?" (deviné)":""}</small>`:`<small class="muted">ligne de caisse à choisir ↓</small>`}</td>${ec(ca?ca.ca:null,r.carte.ttc)}`;
     const lk=(v,a)=>`<a href="#" ${a} title="Voir le document" style="color:inherit;text-decoration:underline dotted">${v}</a>`,pdfA=`data-fidpdf="${esc(r.au)}"`;
     return`<tr><td class="l"><b>${FID_MOIS[+r.au.slice(5,7)-1]} ${r.au.slice(0,4)}</b><br><small class="muted">${r.fichier?lk("📄 "+esc(r.fichier),pdfA):""}${r.ref?" · réf. "+esc(r.ref):""}</small></td><td>${lk(e2(r.ri.ttc),pdfA)}</td><td>${lk(e2(r.carte.ttc),pdfA)}</td><td><b>${e2(r.total.ttc)}</b>${r.bonus&&r.bonus.ttc?`<br><small class="muted">dont bonus ${e2(r.bonus.ttc)}</small>`:""}</td>${cs}<td class="l">${etat}</td></tr>`}).join("");
+  if(PHW())return head+R.map(r=>fidPh(r,mag,auj)).join("")+`<p class="phnote">Écart = DIAPAR − caisse. ✓ = moins de 1 €. Touchez un montant de caisse pour le détail jour par jour.</p>`;
   const tab=`<div class="panel flush"><div class="band">Relevé DIAPAR / caisse — montants TTC</div><div class="scroll"><table><thead><tr><th class="l">Mois</th><th>Remise imm. DIAPAR</th><th>Avantage carte DIAPAR</th><th>Total DIAPAR</th><th>Remise imm. caisse</th><th>Écart</th><th>Avantage carte caisse</th><th>Écart</th><th class="l">Intranet</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   const r0=R[0],c0=FIDC.cs[mag+"|"+r0.au],ch=fidChoix();
   // v250 : tableau de choix de la ligne de caisse retiré (demande du gérant, 17/12) : c'est toujours la ligne CARTE G20, devinée automatiquement
@@ -3897,6 +3924,25 @@ function embSomme(L){const s={ep:0,sp:0,et:0,st:0,cons:0,dec:0,fac:0,remb:0,decC
 function embBqJour(o){const ids=[...new Set(o.rd.map(r=>r[0]))];if(!ids.length)return null;const B=ids.map(id=>embBq(id,(S.emb||{})[id])).filter(Boolean);if(!B.length)return null;
   const pb=B.filter(b=>b[2]);if(pb.length)return["banque : "+pb.map(b=>b[0]).join(" ; "),pb.some(b=>b[2]>1)?"var(--red)":"#d97706",Math.max(...pb.map(b=>b[2]))];
   return B.every(b=>b[3])?["✓ confirmé par la banque","var(--green)",0]:["banque : extrait pas encore lu","var(--muted)",0]}
+// v257 : téléphone, mêmes informations que le PC en cartes : à vérifier, livraisons, relevés du mois, année (toucher un mois l'ouvre)
+function embPh(D,s,J,y,k){const E=v=>eur.format(v||0),cl=e=>e>1?" ko":e?" al":"",R=embRaisons(s),n0=id=>esc(String(id).replace(/^RLC/,""));
+  const lig=(a,b)=>`<div><span>${a}</span><b>${b}</b></div>`;
+  let h=`<div class="phc${R?" al":""}" style="margin-top:10px"><div class="h"><b>${R?"À vérifier ce mois-ci":D.length?"✓ Rien à vérifier":"Aucune livraison ce mois-ci"}</b></div>${R?`<div class="e">${R}</div>`:""}</div>`;
+  if(D.length)h+=`<div class="phh">Livraisons DIAPAR</div>`+D.map(o=>{const e=embEtat(o),b=embBqJour(o),al=o.bl.map(x=>[x.quai&&"Reste à quai : "+x.quai,x.ano&&"Anomalies : "+x.ano].filter(Boolean).join(" · ")).filter(Boolean).join(" · ");
+    return `<div class="phc${cl(Math.max(e[2],b?b[2]:0))}"><div class="h"><b>${frDate(o.d)}</b><span class="hist">${o.bl.length?`pal. +${o.ep} / −${o.sp} · th. +${o.et} / −${o.st}`:"sans bon"}</span></div>
+      <div class="e" style="color:${e[1]};font-weight:700">${esc(e[0])}${b?`<small style="color:${b[1]}">${esc(b[0])}</small>`:""}</div>
+      <div class="g">${lig("Consigné",o.bl.length?E(o.cons):"—")}${lig("Facturé",o.nf?E(o.fac):"—")}${lig("À rembourser",o.bl.length?E(o.dec):"—")}${lig("Remboursé",o.nr?E(o.remb):"—")}</div>
+      ${o.rlc.size||al?`<div class="m">${o.rlc.size?"Relevé RCL "+[...o.rlc].sort().map(n0).join(", "):""}${al?(o.rlc.size?"<br>":"")+"⚠ "+esc(al):""}</div>`:""}</div>`}).join("");
+  const RL=Object.entries(S.emb||{}).filter(([id,x])=>x&&x.t==="rlc"&&x.v>=EMB_RLC_V&&String(x.d).slice(0,7)===k).sort((a,b)=>String(a[1].d).localeCompare(String(b[1].d))),sl=(x,t)=>embR2((x.L||[]).filter(l=>l[0]===t).reduce((a,l)=>a+(+l[2]||0),0));
+  if(RL.length)h+=`<div class="phh">Relevés RCL du mois</div>`+RL.map(([id,x])=>{const b=embBq(id,x),dl=[...new Set((x.L||[]).map(l=>frDate(l[1]).slice(0,5)))].join(", ");
+    return `<div class="phc${cl(b?b[2]:0)}"><div class="h"><b>${n0(id)}</b><b>${x.solde!=null?eur2.format(x.solde):"—"}</b></div>${b?`<div class="e" style="color:${b[1]}">${esc(b[0])}</div>`:""}
+      <div class="g">${lig("Consignes",E(sl(x,"c")))}${lig("Déconsigne",E(sl(x,"d")))}</div><div class="m">du ${frDate(x.d)}${x.ech?" · échéance "+frDate(x.ech):""}${dl?" · livraisons "+dl:" · pas d'emballage"}</div></div>`}).join("");
+  const an=MOIS.map((nm,i)=>{const L=Object.values(J).filter(o=>o.d.slice(0,7)===mkey(y,i));return{nm,i,s:embSomme(L),n:L.length}}).filter(o=>o.n),T=embSomme(Object.values(J).filter(o=>o.d.slice(0,4)===String(y)));
+  const ec=x=>{const v=embR2(x.rembC-x.decC);return x.decC||x.rembC?`<b style="color:${v<-0.5?"var(--red)":v>0.5?"#d97706":"var(--green)"}">${v>0?"+":""}${E(v)}</b>`:"<b>—</b>"};
+  const carte=(nm,x,i)=>{const r=embRaisons(x);return `<div class="phc${x.why.manque?" ko":r?" al":""}"${i!=null?` data-embm="${i}" role="button"`:""}><div class="h"><b>${nm}${i!=null?" ›":""}</b><span class="hist">pal. +${x.ep} / −${x.sp} · th. +${x.et} / −${x.st}</span></div>
+    <div class="g">${lig("Consigné",E(x.cons))}${lig("Facturé",E(x.fac))}${lig("À rembourser",E(x.dec))}${lig("Remboursé",E(x.remb))}<div><span>Écart</span>${ec(x)}</div></div>${r?`<div class="e">${r}</div>`:x.att?`<div class="m">${x.att} en attente du relevé</div>`:""}</div>`};
+  if(an.length)h+=`<div class="phh">Emballages ${y} mois par mois</div>`+an.map(o=>carte(o.nm,o.s,o.i)).join("")+carte("Total "+y,T,null);
+  return h+`<p class="phnote">Les PDF des bons et des relevés s'ouvrent sur le PC du magasin.</p>`}
 function vEmb(){const y=S.year,m=S.month,k=mkey(y,m);setTimeout(()=>embScan(),0);
   const J=embJours(),D=Object.values(J).filter(o=>o.d.slice(0,7)===k).sort((a,b)=>a.d.localeCompare(b.d)),s=embSomme(D);
   const nbRl=Object.values(S.emb||{}).filter(x=>x.t==="rlc"&&x.v>=EMB_RLC_V).length,qte=(e,so)=>`<span style="color:var(--red)">+${e}</span> / <span style="color:var(--green)">−${so}</span>`;
@@ -3909,6 +3955,7 @@ function vEmb(){const y=S.year,m=S.month,k=mkey(y,m);setTimeout(()=>embScan(),0)
     <div class="kpi alert"><span class="lbl">Consignes payées</span><span class="v">${eur.format(s.fac||s.cons)}</span><span class="d">${s.fac?"relevés RCL · bons : "+eur.format(s.cons):"d'après les bons de livraison"}</span></div>
     <div class="kpi"><span class="lbl">À se faire rembourser</span><span class="v" style="color:var(--green)">${eur.format(s.dec)}</span><span class="d">${s.nbl} bon${s.nbl>1?"s":""} · repris ou dépotés</span></div>
     <div class="kpi${ec<-0.5?" alert":""}"><span class="lbl">Remboursé (RCL)</span><span class="v">${s.remb||s.rembC?eur.format(s.remb):"—"}</span><span class="d">${BQ.length?(bqPb?`<span style="color:var(--red)">banque : ${bqPb} prélèvement${bqPb>1?"s":""} à vérifier</span><br>`:bqOk===BQ.length?`<span style="color:var(--green)">✓ ${bqOk} prélèvement${bqOk>1?"s":""} confirmé${bqOk>1?"s":""} par la banque</span><br>`:`banque : ${bqOk} / ${BQ.length} confirmé${bqOk>1?"s":""}<br>`):""}${!nbRl?"aucun relevé lu":s.pb?`<span style="color:var(--red)">${s.pb} jour${s.pb>1?"s":""} à vérifier</span>`:Math.abs(ec)<0.5&&s.decC?"✓ tout est remboursé"+(s.att?" (reste "+s.att+" en attente)":""):s.att?s.att+" jour"+(s.att>1?"s":"")+" en attente du relevé":""}</span></div></div>`;
+  if(PHW())return h+embPh(D,s,J,y,k);
   const etat=EMB.busy?`<span class="hist">${esc(EMB.msg)}</span>`:FAC_API()?`<span class="hist">${esc(EMB.msg||"")}</span><button class="btn small" data-embrel="1" title="Relire les bons de livraison et relevés de ce PC">Relire les PDF</button>`:"";
   if(etat)h+=`<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:0 0 6px">${etat}</div>`;
   const rel=id=>{const x=(S.emb||{})[id];return x&&x.r||""},pdf=(id,lab)=>{const r=rel(id);return r&&FAC_API()?`<button class="btn small" data-embpdf="${esc(r)}" title="Ouvrir ${esc(id)}">📄 ${esc(lab)}</button>`:`<span class="hist">${esc(lab)}</span>`};
