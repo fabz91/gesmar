@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="258">
+<meta name="gm-version" content="259">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -427,6 +427,8 @@ svg.vtch{width:100%;height:auto;display:block}
 
 /* ---- v154 : GESMAR Web sur téléphone (classe body.ph) : 3 onglets, saisie d'un jour à la fois, avoirs en cartes ---- */
 body.ph nav.tabs button[data-tab="vente"]{display:none}
+/* v259 : fichiers Videor (CSV) : import seulement sur PC */
+body.ph [data-act="invVideor"],body.ph [data-act="demVideor"]{display:none}
 /* v257 : les 7 onglets du PC sur téléphone, sur 2 lignes (4 + 3) */
 body.ph nav.tabs{flex-wrap:wrap;gap:6px}
 body.ph nav.tabs button{width:auto;flex:1 1 calc(25% - 6px);min-width:0;padding:6px 2px;font-size:11px;letter-spacing:0;white-space:normal;line-height:1.15;min-height:42px}
@@ -539,7 +541,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=258;
+const APP_VERSION=259;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -672,8 +674,7 @@ function vSaisiePh(){
     ${row("n1","CA N-1","même jour l'an dernier","caN1",n1Day(dd,j))}
     ${body}
     <div class="phr tot"><span class="n">Total achats du jour</span><span class="v">${tot?eur2.format(tot):"—"}</span></div>
-  </div>
-  <p class="phnote">Démarque, factures et colonnes : sur le PC.</p>`}
+  </div>`}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-phd],[data-phgo]");if(!b||!document.body.classList.contains("ph"))return;
   if(b.dataset.phd){phDayGo(+b.dataset.phd);window.scrollTo({top:Math.max(0,($(".phday")||{}).offsetTop-70||0)});return}
   S.phDay=+b.dataset.phgo;S.phDayKey=mkey(S.year,S.month);render();const p=$(".phday");if(p)p.scrollIntoView({block:"start"})});
@@ -1299,7 +1300,7 @@ function vDem(){const y=S.year,m=S.month,key=mkey(y,m),doc=S.mois[key]||{},st=mo
   const tab=(titre,sub,L,cols)=>`<div class="panel flush"><div class="band">${titre}${sub?` <span class="hist" style="color:inherit;opacity:.85">${sub}</span>`:""}</div><div class="scroll"><table><thead><tr><th class="l">Produit</th>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${L.length?L.map((p,i)=>`<tr><td class="l" style="white-space:normal"><span class="dmrk">${i+1}</span>${esc(p.nom)}</td>${cols.map(c=>`<td>${c[1](p)}</td>`).join("")}</tr>`).join(""):`<tr><td class="l hist" colspan="${cols.length+1}">Rien sur cette période</td></tr>`}</tbody></table></div></div>`;
   if(DEMD.etat==="cours"&&!DEMD.rel)h+=`<div class="empty-state">Lecture du détail des relevés…</div>`;
   else if(DEMD.etat==="err"&&!nbRel)h+=`<div class="empty-state">Détail des produits indisponible : ${esc(/connect|G20|401|403/i.test(DEMD.err)?"connectez ce PC avec l'identifiant G20 (Réglages ⚙ → Compte).":DEMD.err)}</div>`;
-  else if(!nbRel)h+=`<div class="empty-state">Pas encore de détail des produits.<br><small>Dans Videor : Casses et Démarques → période du 01/01/2025 à aujourd'hui → sélectionner tout → Export, puis « 📥 Importer Videor » dans le bandeau des relevés, en bas. Les relevés déjà comptés ne sont pas ajoutés deux fois, seul le détail des produits est enregistré.</small></div>`;
+  else if(!nbRel)h+=PHW()?`<div class="empty-state">Pas encore de détail des produits.</div>`:`<div class="empty-state">Pas encore de détail des produits.<br><small>Dans Videor : Casses et Démarques → période du 01/01/2025 à aujourd'hui → sélectionner tout → Export, puis « 📥 Importer Videor » dans le bandeau des relevés, en bas. Les relevés déjà comptés ne sont pas ajoutés deux fois, seul le détail des produits est enregistré.</small></div>`;
   else{const cur=A.P.filter(p=>p.rel.size);
     const topM=cur.slice().sort((a,b)=>b.ttc-a.ttc).slice(0,20),topF=cur.slice().sort((a,b)=>b.rel.size-a.rel.size||b.ttc-a.ttc).slice(0,20);
     h+=`<div class="grid two vtg" style="margin-top:12px">${tab("Les plus jetés en montant","",topM,[["Fois",p=>p.rel.size],["Qté",p=>n2.format(p.q)],["Montant TTC",p=>eur2.format(p.ttc)],["Part",p=>pct(A.tot?p.ttc/A.tot:0)]])}
@@ -3778,7 +3779,7 @@ function vFid(){const mag=S.store;fidEnLigne(mag);if(window.gesDiapar&&(!FIDC.ge
   const R=fidReleves(mag),e2=v=>eur2.format(v||0),auj=todayISO();
   const head=`<div class="panel" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>${esc(storeNom())} · Relevés de fidélité DIAPAR</b><div class="muted" style="font-size:13px;margin-top:4px">Remise immédiate et avantage sur carte remboursés par DIAPAR, comparés à la caisse du même mois. À contrôler et valider sur l'intranet <b>sous 30 jours</b>, sinon DIAPAR ne règle pas. GESMAR ne valide rien sur le site.</div></div>
     ${PHW()?"":`<label class="btn">📄 Importer un relevé (PDF)<input type="file" id="fidImp" accept=".pdf,application/pdf" multiple hidden></label>`}</div></div>`;
-  if(!R.length)return head+`<div class="panel"><div class="muted">${FIDC.busy[mag]?"Lecture des relevés…":"Aucun relevé de fidélité pour "+esc(storeNom())+". Ils arrivent tout seuls avec la relève DIAPAR de GES (PC du magasin, version 1.0.10) ; sinon importez un PDF « Releve_Fid_… » de l'intranet (Comptabilité › Relevés)."}</div></div>`;
+  if(!R.length)return head+`<div class="panel"><div class="muted">${FIDC.busy[mag]?"Lecture des relevés…":"Aucun relevé de fidélité pour "+esc(storeNom())+(PHW()?". Ils arrivent tout seuls.":". Ils arrivent tout seuls avec la relève DIAPAR de GES (PC du magasin, version 1.0.10) ; sinon importez un PDF « Releve_Fid_… » de l'intranet (Comptabilité › Relevés).")}</div></div>`;
   const ec=(a,b)=>{if(a==null||b==null)return`<td>—</td>`;const e=Math.round((b-a)*100)/100;return`<td class="${Math.abs(e)<1?"pos":"neg"}"><b>${Math.abs(e)<1?"✓":(e>0?"+":"")+e2(e)}</b></td>`};
   const rows=R.map(r=>{const c=fidCaisse(mag,r.au),ca=fidCarte(c),lim=fidLimite(r),st=String(r.statut||"").trim(),val=/^(valid(e|é|ated)?|done|ok)$/i.test(st),retard=lim&&lim<auj;
     const etat=val?`<span class="pos">✓ validé</span>`:/hors/i.test(st)?`<span class="neg">hors délai</span>`:lim?`<span class="${retard?"neg":""}">${retard?"⚠️ délai dépassé":"à valider avant le"}<br><small>${fidD(lim)}</small></span>`:"";
@@ -3943,7 +3944,7 @@ function embPh(D,s,J,y,k){const E=v=>eur.format(v||0),cl=e=>e>1?" ko":e?" al":""
   const carte=(nm,x,i)=>{const r=embRaisons(x);return `<div class="phc${x.why.manque?" ko":r?" al":""}"${i!=null?` data-embm="${i}" role="button"`:""}><div class="h"><b>${nm}${i!=null?" ›":""}</b><span class="hist">pal. +${x.ep} / −${x.sp} · th. +${x.et} / −${x.st}</span></div>
     <div class="g">${lig("Consigné",E(x.cons))}${lig("Facturé",E(x.fac))}${lig("À rembourser",E(x.dec))}${lig("Remboursé",E(x.remb))}<div><span>Écart</span>${ec(x)}</div></div>${r?`<div class="e">${r}</div>`:x.att?`<div class="m">${x.att} en attente du relevé</div>`:""}</div>`};
   if(an.length)h+=`<div class="phh">Emballages ${y} mois par mois</div>`+an.map(o=>carte(o.nm,o.s,o.i)).join("")+carte("Total "+y,T,null);
-  return h+`<p class="phnote">Les PDF des bons et des relevés s'ouvrent sur le PC du magasin.</p>`}
+  return h}
 function vEmb(){const y=S.year,m=S.month,k=mkey(y,m);setTimeout(()=>embScan(),0);
   const J=embJours(),D=Object.values(J).filter(o=>o.d.slice(0,7)===k).sort((a,b)=>a.d.localeCompare(b.d)),s=embSomme(D);
   const nbRl=Object.values(S.emb||{}).filter(x=>x.t==="rlc"&&x.v>=EMB_RLC_V).length,qte=(e,so)=>`<span style="color:var(--red)">+${e}</span> / <span style="color:var(--green)">−${so}</span>`;
@@ -4081,13 +4082,13 @@ function renderModal(){
   const cloud=syncIcoHtml();
   root.innerHTML=`<div class="overlay" data-act="closeModalBg"></div><div class="reglages" role="dialog" aria-label="Réglages">
     <div class="head"><h3>Réglages</h3>${cloud}<button class="x" data-act="closeModal" aria-label="Fermer">✕</button></div>
-    <h4>Données</h4>
+    <div${PHW()?" hidden":""}><h4>Données</h4>
     <button class="rbtn" data-act="export"><span class="ic">💾</span>Exporter</button>
     <button class="rbtn" data-act="import"><span class="ic">📂</span>Importer</button><input type="file" id="importFile" accept="application/json,.json" hidden>
     ${P1==="importpc"&&S.importPending?`<div class="rinfo">Remplacer <b>toutes les données</b> de GESMAR par ce fichier ? Exportez d'abord une sauvegarde si vous n'êtes pas sûr.<div class="row" style="margin-top:8px"><button class="btn red small" data-act="importPcOk">Remplacer</button><button class="btn small" data-act="importNo">Annuler</button></div></div>`:""}
     ${P1==="import"&&S.importPending?`<div class="rinfo">Importer <b>${S.importPending.length} éléments</b> ? Les données portant le même nom seront remplacées.<div class="row" style="margin-top:8px"><button class="btn red small" data-act="importOk">Importer</button><button class="btn small" data-act="importNo">Annuler</button></div></div>`:""}
     <button class="rbtn" ${S.pc?'data-act="openFolder"':'data-panel="dossier"'}><span class="ic">📁</span>Dossier des données</button>
-    ${P1==="dossier"?`<div class="rinfo">${infoDonnees()}</div>`:""}
+    ${P1==="dossier"?`<div class="rinfo">${infoDonnees()}</div>`:""}</div>
     ${PHW()?"":`<button class="rbtn" data-panel="factures"><span class="ic">🧾</span>Dossier des factures</button>
     ${P1==="factures"?`<div class="rinfo">${facReglagesHtml()}</div>`:""}
     <button class="rbtn" data-panel="ca"><span class="ic">💶</span>Dossier du chiffre d'affaires</button>
