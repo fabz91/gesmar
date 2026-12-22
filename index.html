@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="259">
+<meta name="gm-version" content="260">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -541,14 +541,14 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=259;
+const APP_VERSION=260;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
 const DEM_MOTIFS=["Casse","DLC dépassée","Produit abîmé","Vol constaté","Consommation interne","Erreur de réception","Autre"];
 const DEFAULT_COEF=0.919; // HT / TTC du tableau d'analyse de septembre 2026 (262 556,21 / 285 581,84)
 
-const S={db:null,store:null,magasins:[],config:{},assets:null,modal:false,fourn:[],mois:{},avoirs:[],year:2026,tab:"saisie",month:new Date().getMonth(),
+const S={db:null,store:null,magasins:[],config:{},assets:null,modal:false,fourn:[],mois:{},avoirs:[],year:new Date().getFullYear(),tab:"saisie",month:new Date().getMonth(),
   fStat:"en_cours",fFourn:"",fText:"",edit:null,confirmDel:null,loaded:{f:false,m:false,a:false}};
 try{S.avVue=localStorage.getItem("gesmar.avvue")||"man";S.tab=localStorage.getItem("gesmar.tab")||"saisie";if(!["bord","saisie","avoirs","fourn","dem","emb","fid"].includes(S.tab))S.tab="bord"; /* v155 : onglet VENTE retiré (remplacé par GESTAT) */S.store=localStorage.getItem("gesmar.store")}catch(e){}
 const P=x=>"magasins/"+S.store+"/"+x;
@@ -1116,6 +1116,7 @@ function vSaisie(){
   const totCells=runs.map(r=>r.mem.map(f=>`<td${r.groupe?"":' class="fc"'}>${tf(f)}</td>`).join("")).join("");
   return `
   ${periode("mois",`<button class="facbtn" data-act="factures" title="Factures que GESMAR n'a pas pu lire seul">🧾 Anomalies<span class="cnt" id="facCnt" hidden></span></button>`)}
+  <div class="facwarn" id="facAn" style="margin:0 0 10px;font-size:13px" hidden></div>
   <div class="grid kpis kpis-s" style="margin-bottom:10px">
     <div class="kpi"><span class="lbl">CA TTC du mois</span><span class="v">${eur.format(st.caTTC)}</span><span class="d">CA N-1 : ${n1ca?eur.format(n1ca):"—"}</span></div>
     <div class="kpi"><span class="lbl">Achats</span><span class="v">${eur.format(st.achats)}</span><span class="d">Achats N-1 : ${n1st.achats?eur.format(n1st.achats):"—"}</span></div>
@@ -2150,7 +2151,7 @@ async function facScan(silent){
     try{await facNettoyer(L)}catch(e){console.error(e)} // v211
     try{await facNettoyer227()}catch(e){console.error(e)} // v227
     const reg=S.facImp||{},C=facCache(),files=L.files,noms=new Set(files.map(f=>f.rel.toLowerCase()));
-    const an=new Date().getFullYear();S.fac.annees=[...new Set(files.map(f=>FAC.annee(f.rel)).filter(Boolean))].sort();
+    const an=new Date().getFullYear();S.fac.annees=[...new Set(files.filter(f=>!/^@/.test(f.rel)).map(f=>FAC.annee(f.rel)).filter(Boolean))].sort(); // v260 : sans les PDF du mail et de l'intranet, qui cachaient l'avertissement
     S.fac.sansAnnee=new Date().getMonth()<=1&&S.fac.annees.length&&!S.fac.annees.includes(an)?an:null;
     const aLire=[],ecartes=[];
     // v179 : un PDF reçu par mail identique (même fournisseur, même taille) à un PDF du dossier de la comptable n'est pas relu : c'est le même document (souvent renommé par la comptable, ex. « CDPO 30.10.26 745.25€.pdf »)
@@ -2281,7 +2282,12 @@ function facDocs(){const reg=S.facImp||{};if(FAC_DOCS&&FAC_DOCS_SRC===reg)return
   FAC_DOCS=M;FAC_DOCS_SRC=reg;return M}
 const facAImporter=()=>S.fac.liste.filter(r=>r.mag===S.store);
 const facATraiter=()=>facAImporter().filter(r=>!facAutoOn()||!facPret(r)); // v91 : celles que GESMAR n'a pas pu écrire seul
-function facBadge(){const b=document.getElementById("facCnt");if(!b)return;const n=facATraiter().length;b.hidden=!n;b.textContent=n;const k=b.closest(".facbtn");if(k)k.classList.toggle("on",!!n);b.classList.toggle("blink",facPopDiffL().length>0);if(k)k.title=facPopDiffL().length?"Une facture n'a pas le même montant que la saisie : à valider ou refuser":"Factures que GESMAR n'a pas pu lire seul ou qui ne correspondent pas à la saisie"} // v120 : clignote tant qu'une facture au montant différent attend
+// v260 (22/12/2026) : nouvelle année — ce PC ne pourra pas lire (ou ne voit pas encore) les factures de l'année : avertissement en haut de la saisie
+function facAnMsg(){const F=S.fac,r=/[\\/](20\d\d)[\\/]?$/.exec(String(F.root||"")),d=new Date();d.setDate(d.getDate()+17);
+  if(r&&d.getFullYear()>+r[1])return `⚠️ Ce PC lit seulement les factures de <b>${r[1]}</b> : celles de ${+r[1]+1} n'arriveront pas. Réglages ⚙ → Dossier des factures → Changer de dossier → choisissez <b>Documents</b> (le dossier juste au-dessus de ${r[1]}).`;
+  return F.sansAnnee?`Pas encore de dossier <b>${F.sansAnnee}</b> de la comptable sur ce PC. S'il existe déjà chez elle : OneDrive (Paramètres → Compte → Choisir des dossiers), cochez <b>${F.sansAnnee} → FOURNISSEURS</b> et <b>${F.sansAnnee} → DIAPAR</b>.`:""}
+function facBadge(){const w=document.getElementById("facAn");if(w){const x=FAC_API()?facAnMsg():"";w.hidden=!x;w.innerHTML=x}
+  const b=document.getElementById("facCnt");if(!b)return;const n=facATraiter().length;b.hidden=!n;b.textContent=n;const k=b.closest(".facbtn");if(k)k.classList.toggle("on",!!n);b.classList.toggle("blink",facPopDiffL().length>0);if(k)k.title=facPopDiffL().length?"Une facture n'a pas le même montant que la saisie : à valider ou refuser":"Factures que GESMAR n'a pas pu lire seul ou qui ne correspondent pas à la saisie"} // v120 : clignote tant qu'une facture au montant différent attend
 async function facChoisirDossier(){try{const d=await window.api.facChoisir();if(d){S.fac.root=d;facDossierMagSave(S.store);FAC_CACHE={};facCacheSave();await facScan()}}catch(e){toast("Choix du dossier impossible")}}
 async function facSetDepart(v){if(!v){toast("Choisissez une date");return}
   try{const ref=S.db.doc(P("reglages/factures"));if(S.facReg)await ref.update({depart:v});else await ref.set({depart:v,liens:{}});S.facReg=Object.assign({},S.facReg||{},{depart:v});toast("Factures à partir du "+frDate(v)+" : lecture du dossier…");S.fac.liste=[];await facScan()}catch(e){fail(e)}}
@@ -2740,7 +2746,7 @@ function facRender(){if(S.modal&&S.modalPanel==="factures"&&typeof renderModal==
       <td><input type="date" data-facdate="${esc(r.rel)}" value="${esc(r.dateSaisie||r.date||"")}" aria-label="Date de la facture"></td>
       <td><input class="facmt" data-facmt="${esc(r.rel)}" inputmode="decimal" value="${mt(r)!=null?n2.format(mt(r)):""}" placeholder="à remplir" aria-label="Montant TTC"><div class="hist">avoir : montant en moins (−)</div></td>
       <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${r.etatSaisie==="diff"?`<button class="btn small" data-faccmp2="${esc(r.rel)}" title="Voir côte à côte cette facture et ce qui est déjà dans la saisie">🔍 Comparer</button><button class="btn small primary" data-facrep="${esc(r.rel)}" title="Le montant de la facture remplace celui de la saisie, le PDF s'accroche">Valider</button><button class="btn small" data-facign="${esc(r.rel)}" title="Le montant de la saisie est gardé ; la facture va dans « Factures ignorées »">Refuser</button>`:`<button class="btn small primary" data-faccl="${esc(r.rel)}">Classer</button><button class="btn small" data-facign="${esc(r.rel)}" title="Ce n'est pas une facture : ne plus la proposer">Ignorer</button>`}</div></td></tr>`;
-    body=`${F.sansAnnee?`<div class="facwarn" style="margin-bottom:10px">Pas encore de dossier <b>${F.sansAnnee}</b> : dans OneDrive (Paramètres → Compte → Choisir des dossiers), cochez <b>${F.sansAnnee} → FOURNISSEURS</b> et <b>${F.sansAnnee} → DIAPAR</b>.</div>`:""}
+    body=`${facAnMsg()?`<div class="facwarn" style="margin-bottom:10px">${facAnMsg()}</div>`:""}
       ${F.prog?`<p class="sub">${esc(F.prog)}</p>`:""}
       ${L.length?`<p class="sub" style="margin:0 0 10px">GESMAR n'a pas pu lire seul ${L.length>1?"ces factures":"cette facture"}. Ouvrez le PDF, choisissez le fournisseur, vérifiez la date et le montant TTC, puis cliquez sur <b>Classer</b> : le montant va dans la saisie.${L.some(r=>r.etatSaisie==="diff")?`<br>Montant différent de la saisie : <b>Valider</b> (le montant de la facture remplace celui de la saisie, le PDF s'accroche) ou <b>Refuser</b> (le montant de la saisie est gardé).`:""}</p>
         <div class="scroll" style="max-height:62vh"><table class="factab"><thead><tr><th></th><th class="l">Facture</th><th class="l">Fournisseur</th><th>Date</th><th>Montant TTC</th><th></th></tr></thead><tbody>${L.map(row).join("")}</tbody></table></div>`
