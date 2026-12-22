@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="260">
+<meta name="gm-version" content="261">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -278,6 +278,12 @@ nav.tabs button[aria-selected="true"]{box-shadow:none}
 body{margin:0}
 
 /* ===== v34 : bandeau identique à GESTIME (mêmes mesures partout) ===== */
+/* v261 : bandeau rouge du 1er janvier */
+#anBand{background:#c8171d;color:#fff;padding:12px max(18px,calc((100vw - 1280px)/2));font:600 14px/1.4 var(--body)}
+#anBand[hidden]{display:none}#anBand .t{font-size:17px;font-weight:800;margin-bottom:6px}
+#anBand .l{display:flex;align-items:center;gap:14px;padding:7px 0;border-top:1px solid rgba(255,255,255,.35)}#anBand .l span{flex:1}#anBand .l b{font-weight:800;text-decoration:underline;text-underline-offset:2px}
+#anBand button{flex:none;background:#fff;color:#a50f14;border:0;border-radius:8px;padding:7px 14px;font:800 13px var(--body);cursor:pointer}
+@media print{#anBand{display:none}}
 header.top{padding:10px max(18px,calc((100vw - 1280px)/2)) 0}
 header.top .bar{max-width:none;margin:0;padding:0;gap:6px 8px;grid-template-columns:1fr auto 1fr;align-items:center}
 header.top .ident{gap:10px}
@@ -494,6 +500,7 @@ body.ph .chips{gap:6px}body.ph .chips .chip{padding:5px 10px;font-size:13px}
 </head>
 <body>
 
+<div id="anBand" role="alert" hidden></div>
 <header class="top">
   <div class="bar">
     <div class="ident">
@@ -541,7 +548,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=260;
+const APP_VERSION=261;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -2153,6 +2160,8 @@ async function facScan(silent){
     const reg=S.facImp||{},C=facCache(),files=L.files,noms=new Set(files.map(f=>f.rel.toLowerCase()));
     const an=new Date().getFullYear();S.fac.annees=[...new Set(files.filter(f=>!/^@/.test(f.rel)).map(f=>FAC.annee(f.rel)).filter(Boolean))].sort(); // v260 : sans les PDF du mail et de l'intranet, qui cachaient l'avertissement
     S.fac.sansAnnee=new Date().getMonth()<=1&&S.fac.annees.length&&!S.fac.annees.includes(an)?an:null;
+    {const D=(L.dirs||[]).concat(files).map(x=>String(x.rel)).filter(r=>!/^@/.test(r)),has=(a,re)=>D.some(r=>{const s=r.split("/"),i=s.indexOf(String(a));return i>=0&&re.test(s[i+1]||"")}); // v261 : dossiers de l'année présents sur ce PC
+      S.fac.an={y:an,four:has(an,/^FOURNISSEURS/i),diapar:has(an,/^DIAPAR/i),banque:has(an,/BANQUE/i),bqAvant:D.some(r=>/(^|\/)[^\/]*BANQUE/i.test(r))};anBand()}
     const aLire=[],ecartes=[];
     // v179 : un PDF reçu par mail identique (même fournisseur, même taille) à un PDF du dossier de la comptable n'est pas relu : c'est le même document (souvent renommé par la comptable, ex. « CDPO 30.10.26 745.25€.pdf »)
     const recu=rel=>/^@(mail|diapar)\//.test(rel); // v238 : PDF reçu en avance (mail, ou intranet DIAPAR par la relève de GES)
@@ -2286,7 +2295,19 @@ const facATraiter=()=>facAImporter().filter(r=>!facAutoOn()||!facPret(r)); // v9
 function facAnMsg(){const F=S.fac,r=/[\\/](20\d\d)[\\/]?$/.exec(String(F.root||"")),d=new Date();d.setDate(d.getDate()+17);
   if(r&&d.getFullYear()>+r[1])return `⚠️ Ce PC lit seulement les factures de <b>${r[1]}</b> : celles de ${+r[1]+1} n'arriveront pas. Réglages ⚙ → Dossier des factures → Changer de dossier → choisissez <b>Documents</b> (le dossier juste au-dessus de ${r[1]}).`;
   return F.sansAnnee?`Pas encore de dossier <b>${F.sansAnnee}</b> de la comptable sur ce PC. S'il existe déjà chez elle : OneDrive (Paramètres → Compte → Choisir des dossiers), cochez <b>${F.sansAnnee} → FOURNISSEURS</b> et <b>${F.sansAnnee} → DIAPAR</b>.`:""}
-function facBadge(){const w=document.getElementById("facAn");if(w){const x=FAC_API()?facAnMsg():"";w.hidden=!x;w.innerHTML=x}
+/* v261 (22/12/2026, demande du gérant) : BANDEAU ROUGE tout en haut, à partir du 1er janvier de chaque année, sur les PC qui lisent les factures :
+   ce qu'il reste à faire à la main. Une ligne disparaît quand GESMAR voit que c'est fait (dossier présent), ou avec « ✓ Fait » (sur ce PC). */
+function anFaits(){try{return JSON.parse(rawLoad("gesmar-an-fait")||"{}")||{}}catch(e){return{}}}
+function anListe(){const A=S.fac.an,y=new Date().getFullYear(),r=/[\\/](20\d\d)[\\/]?$/.exec(String(S.fac.root||""));if(!FAC_API()||!A||A.y!==y||y<2027||(r&&+r[1]>=y))return[]; // rien avant le 1er janvier 2027
+  const L=[],f=anFaits()[y]||[];
+  if(r&&+r[1]<y)L.push(["dos",`<b>GESMAR</b> : Réglages ⚙ → Dossier des factures → Changer de dossier → choisir <b>Documents</b> (et non ${r[1]})`]);
+  if(!A.four||!A.diapar)L.push(["four",`<b>OneDrive</b> : cocher seulement <b>${y} → FOURNISSEURS</b> et <b>${y} → DIAPAR</b>. Ne pas cocher toute l'année ${y}`]);
+  if(A.bqAvant&&!A.banque)L.push(["bq",`<b>OneDrive</b> : cocher aussi <b>${y} → BANQUE POPULAIRE</b> (pour l'onglet Emballage)`]);
+  return L.filter(x=>!f.includes(x[0]))}
+function anBand(){const o=document.getElementById("anBand");if(!o)return;const L=anListe(),y=new Date().getFullYear();o.hidden=!L.length;
+  o.innerHTML=L.length?`<div class="t">⚠️ Nouvelle année ${y} : à faire sur ce PC</div>`+L.map(([k,x])=>`<div class="l"><span>${x}</span><button data-anfait="${k}">✓ Fait</button></div>`).join(""):""}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-anfait]");if(!b)return;const F=anFaits(),y=new Date().getFullYear();(F[y]=F[y]||[]).push(b.dataset.anfait);try{rawSave("gesmar-an-fait",JSON.stringify(F))}catch(_){}anBand()});
+function facBadge(){anBand();const w=document.getElementById("facAn");if(w){const x=FAC_API()&&!anListe().length?facAnMsg():"";w.hidden=!x;w.innerHTML=x}
   const b=document.getElementById("facCnt");if(!b)return;const n=facATraiter().length;b.hidden=!n;b.textContent=n;const k=b.closest(".facbtn");if(k)k.classList.toggle("on",!!n);b.classList.toggle("blink",facPopDiffL().length>0);if(k)k.title=facPopDiffL().length?"Une facture n'a pas le même montant que la saisie : à valider ou refuser":"Factures que GESMAR n'a pas pu lire seul ou qui ne correspondent pas à la saisie"} // v120 : clignote tant qu'une facture au montant différent attend
 async function facChoisirDossier(){try{const d=await window.api.facChoisir();if(d){S.fac.root=d;facDossierMagSave(S.store);FAC_CACHE={};facCacheSave();await facScan()}}catch(e){toast("Choix du dossier impossible")}}
 async function facSetDepart(v){if(!v){toast("Choisissez une date");return}
