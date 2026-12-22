@@ -7,7 +7,7 @@
 <script>/* version web : réglages Supabase dans config.js (à côté de index.html). Programme PC : fournis par le programme. Sur fabz91.github.io : code d'accès GT1 de GESTIME Web (même adresse). */if(!window.api&&!/github\.io$/.test(location.hostname))document.write('<script src="config.js"><\/script>')</script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GES"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ges-icon.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="gm-version" content="257">
+<meta name="gm-version" content="258">
 <style>
 /* Layout (repris de GESTIME) : bandeau blanc [icône + titre + magasin ⌂] [logo] [⚙], rangée de 4 grands onglets verts, sélecteur de période, puis cartes coiffées d'un bandeau rouge. */
 :root{
@@ -539,7 +539,7 @@ const avNorm=()=>S.avoirs.forEach(a=>{if(a.statut==="a_reclamer"||a.statut==="re
 const EN_COURS=["declare","relance"];
 const OBTENU=["accepte","deduit"];
 const MOTIFS=["Manquant","Invendable","Inversion","Non commandé","DLC courte","Erreur de prix","Double facturation","Erreur de quantité","Autre"];
-const APP_VERSION=257;
+const APP_VERSION=258;
 const RELANCE_JOURS=7;
 const TVA_AVOIRS=1.055; // v70 : avoirs = alimentaire, TVA 5,5 % (par défaut)
 const avTva=a=>a&&+a.tva===20?1.2:TVA_AVOIRS; // v158 : TVA de la déclaration ; v160 : case retirée (la déclaration ne compte plus), 5,5 % sauf anciennes fiches à 20 % — sert seulement au rapprochement « montant proche »
@@ -577,13 +577,14 @@ let phW=window.innerWidth;window.addEventListener("resize",()=>{if(Math.abs(wind
 try{if(WEBM)localStorage.setItem("ges-app","gesmar")}catch(e){}
 // Toucher l'icône GESMAR : choix du logiciel (GESMAR, GESTIME, GESTAT), même magasin
 /* GES sur téléphone : toucher l'icône du logiciel ouvre le choix GESMAR / GESTIME / GESTAT (même adresse, même connexion, même magasin) */
-function gesMenu(cur,store){const A=[["gesmar","GESMAR","Marges, saisie, avoirs","../gesmar/"],["gestime","GESTIME","Plannings et heures","../gestime/"],["gestat","GESTAT","Ventes et caisse","../Gestat/"]];
+function gesMenu(cur,store){const A=[["gesmar","GESMAR","Marges, saisie, avoirs","../gesmar/"],["gestime","GESTIME","Plannings et heures","../gestime/"],["gestat","GESTAT","Ventes et caisse","../Gestat/"],["gescount","GESCOUNT","Salaires et banque","../gescount/"]];
   let o=document.getElementById("gesMenu");if(o){o.remove();return}
   if(!document.getElementById("gesMenuCss")){const st=document.createElement("style");st.id="gesMenuCss";st.textContent='#gesMenu{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}#gesMenu .gmb{background:#fff;color:#1d1d1f;width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.25);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}#gesMenu h3{margin:2px 4px 10px;font-size:15px;color:#6b6b70;font-weight:700;letter-spacing:.06em}#gesMenu button{display:flex;width:100%;align-items:center;gap:12px;text-align:left;border:1.5px solid #e2e2e2;background:#fff;color:inherit;border-radius:12px;padding:12px 14px;margin:0 0 8px;font:inherit;cursor:pointer}#gesMenu button b{font-size:17px;letter-spacing:.04em;display:block}#gesMenu button span{font-size:13px;color:#6b6b70}#gesMenu button.on{border-color:#237a3b;background:#eef7f0}#gesMenu button i{margin-left:auto;font-style:normal;font-size:12px;font-weight:700;color:#237a3b}#gesMenu .gmx{justify-content:center;border:none;background:#f1f1f1;font-weight:700;margin:4px 0 0}';document.head.appendChild(st)}
   o=document.createElement("div");o.id="gesMenu";o.setAttribute("role","dialog");o.setAttribute("aria-label","Changer de logiciel");
   o.innerHTML='<div class="gmb"><h3>CHANGER DE LOGICIEL</h3>'+A.map(a=>'<button data-ga="'+a[0]+'"'+(a[0]===cur?' class="on"':'')+'><div><b>'+a[1]+'</b><span>'+a[2]+'</span></div>'+(a[0]===cur?'<i>ouvert</i>':'')+'</button>').join("")+'<button class="gmx" data-ga="">Fermer</button></div>';
   o.addEventListener("click",e=>{const b=e.target.closest("[data-ga]");if(!b&&e.target!==o)return;const k=b?b.dataset.ga:"";o.remove();if(!k||k===cur)return;const a=A.find(x=>x[0]===k);
-    try{localStorage.setItem("ges-app",k);const m=store();if(m){localStorage.setItem("gesmar.store",m);localStorage.setItem("gt-store",m);localStorage.setItem("gestat.store",m)}}catch(_){}location.href=a[3]});
+    try{if(k!=="gescount")localStorage.setItem("ges-app",k);const m=store();if(m){localStorage.setItem("gesmar.store",m);localStorage.setItem("gt-store",m);localStorage.setItem("gestat.store",m);localStorage.setItem("gescount.store",m)}}catch(_){}location.href=a[3]});
+  {const g=o.querySelector('[data-ga="gescount"]');if(g){g.style.display="none";fetch("../gescount/version.json",{cache:"no-store"}).then(r=>{if(r.ok)g.style.display=""}).catch(()=>{})}} /* GESCOUNT n'apparaît que lorsque son adresse web est activée (GitHub Pages) */
   document.body.appendChild(o)}
 function phSwitch(){gesMenu("gesmar",()=>S.store)}
 (function(){const ic=document.querySelector(".appico");if(!ic||!WEBM)return;
